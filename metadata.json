@@ -1,0 +1,6 @@
+{
+  "name": "LA VIÑA DULCE",
+  "description": "Pastelería artesanal boutique y diseños personalizados para celebraciones memorables.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --color-sky-brand: #A8E2F7;
+  --color-sky-brand-hover: #7ED2F2;
+  --color-sky-logo: #1DB5ED;
+  --color-rose-brand: #F5C7DD;
+  --color-rose-logo: #EC6BA9;
+  --color-cream-brand: #FDFBFA;
+  --color-beige-brand: #F6F0EE;
+  --color-gold-brand: #C59B5F;
+  --color-ink-brand: #3D241C;
+  --color-ink-muted: #6D5851;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #FDFBFA;
+    color: #3D241C;
+  }
+
+  h1, h2, h3, .font-serif {
+    font-family: var(--font-serif);
+  }
+}
+
+.bg-brand-wash {
+  background: linear-gradient(
+    135deg,
+    rgba(236, 107, 169, 0.055) 0%,
+    rgba(253, 251, 250, 0.96) 50%,
+    rgba(29, 181, 237, 0.065) 100%
+  );
+}
+
+.bg-brand-wash-reverse {
+  background: linear-gradient(
+    135deg,
+    rgba(29, 181, 237, 0.06) 0%,
+    rgba(253, 251, 250, 0.96) 52%,
+    rgba(236, 107, 169, 0.055) 100%
+  );
+}
+
+.bg-promo-wash {
+  background: linear-gradient(
+    125deg,
+    rgba(236, 107, 169, 0.11) 0%,
+    rgba(253, 251, 250, 0.95) 50%,
+    rgba(29, 181, 237, 0.12) 100%
+  );
+}
+
+.bg-footer-wash {
+  background: linear-gradient(
+    135deg,
+    rgba(236, 107, 169, 0.08) 0%,
+    #F9F4F2 50%,
+    rgba(29, 181, 237, 0.09) 100%
+  );
+}
+
+.btn-brand-sky {
+  background: linear-gradient(135deg, #CCEFFA 0%, #9EE0F7 100%);
+  color: #3D241C;
+}
+.btn-brand-sky:hover {
+  background: linear-gradient(135deg, #B5E6F7 0%, #83D5F4 100%);
+}
+
+.btn-brand-rose {
+  background: linear-gradient(135deg, #FCEAF2 0%, #F7CEE2 100%);
+  color: #3D241C;
+}
+.btn-brand-rose:hover {
+  background: linear-gradient(135deg, #F9DCE9 0%, #F1BAD5 100%);
+}
+
+.btn-brand-duo {
+  background: linear-gradient(135deg, rgba(29, 181, 237, 0.14) 0%, rgba(236, 107, 169, 0.14) 100%);
+  color: #3D241C;
+}
+.btn-brand-duo:hover {
+  background: linear-gradient(135deg, rgba(29, 181, 237, 0.22) 0%, rgba(236, 107, 169, 0.22) 100%);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
