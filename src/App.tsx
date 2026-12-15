@@ -10,6 +10,7 @@ import { AdminCatalogsPage } from './pages/admin/AdminCatalogsPage';
 import { AdminPromotionsPage } from './pages/admin/AdminPromotionsPage';
 import { AdminQuotesPage } from './pages/admin/AdminQuotesPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
+import { AdminDrivePage } from './pages/admin/AdminDrivePage';
 
 function AdminGuard({ children }: { children: React.ReactNode }) {
   const { adminUser, loading } = useAuth();
@@ -95,6 +96,14 @@ function AppRoutes() {
     return (
       <AdminGuard>
         <AdminSettingsPage />
+      </AdminGuard>
+    );
+  }
+
+  if (pathname === '/admin/drive') {
+    return (
+      <AdminGuard>
+        <AdminDrivePage />
       </AdminGuard>
     );
   }

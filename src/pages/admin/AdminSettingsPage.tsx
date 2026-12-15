@@ -7,6 +7,7 @@ import {
 } from '@vis.gl/react-google-maps';
 import { CheckCircle2, MapPin, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { AdminShell } from '../../components/admin/AdminShell';
+import { DriveImagePickerButton } from '../../components/admin/DriveImagePicker';
 import { useAuth } from '../../lib/auth-context';
 import { uploadAdminImage } from '../../lib/image-upload';
 import { Link } from '../../lib/router';
@@ -222,6 +223,26 @@ export function AdminSettingsPage() {
     }
   }
 
+  async function handleDriveBrandImported(
+    field: 'logoUrl' | 'heroImageUrl' | 'promoImageUrl' | 'aboutImageUrl',
+    url: string
+  ) {
+    setError(null);
+    setSaved(false);
+    setForm((prev) => ({ ...prev, [field]: url }));
+    const saveRes = await adminFetch('/api/admin/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ [field]: url }),
+    });
+    if (!saveRes.ok) {
+      setError('La imagen se importó, pero no se pudo vincular en la configuración.');
+      return;
+    }
+    setUploadedField(field);
+    setSaved(true);
+  }
+
   async function handleGeocodeAddress() {
     const queryAddress = (form.mapAddress || form.address || '').trim();
     if (!queryAddress) {
@@ -410,17 +431,26 @@ export function AdminSettingsPage() {
               <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1.5">
                 Logotipo
               </label>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={uploadingField !== null}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  uploadBrandImage('logoUrl', file);
-                }}
-                className="text-xs text-[#6D5851]"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={uploadingField !== null}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    uploadBrandImage('logoUrl', file);
+                  }}
+                  className="text-xs text-[#6D5851]"
+                />
+                <DriveImagePickerButton
+                  folder="brand"
+                  disabled={uploadingField !== null}
+                  optimizeOptions={{ maxDimension: 900, preserveTransparency: true }}
+                  onImported={(url) => handleDriveBrandImported('logoUrl', url)}
+                  label="Google Drive"
+                />
+              </div>
               {uploadingField === 'logoUrl' && (
                 <p className="text-xs text-[#6D5851] mt-1">Optimizando y subiendo logotipo al servidor...</p>
               )}
@@ -452,17 +482,26 @@ export function AdminSettingsPage() {
               <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1.5">
                 Fotografía principal (Hero Banner)
               </label>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={uploadingField !== null}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  uploadBrandImage('heroImageUrl', file);
-                }}
-                className="text-xs text-[#6D5851]"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={uploadingField !== null}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    uploadBrandImage('heroImageUrl', file);
+                  }}
+                  className="text-xs text-[#6D5851]"
+                />
+                <DriveImagePickerButton
+                  folder="brand"
+                  disabled={uploadingField !== null}
+                  optimizeOptions={{ maxDimension: 1600 }}
+                  onImported={(url) => handleDriveBrandImported('heroImageUrl', url)}
+                  label="Google Drive"
+                />
+              </div>
               {uploadingField === 'heroImageUrl' && (
                 <p className="text-xs text-[#6D5851] mt-1">Optimizando y subiendo portada al servidor...</p>
               )}
@@ -530,17 +569,26 @@ export function AdminSettingsPage() {
                 <label className="block text-xs uppercase tracking-wider text-[#6D5851]">
                   Fotografía de la promoción
                 </label>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={uploadingField !== null}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    uploadBrandImage('promoImageUrl', file);
-                  }}
-                  className="text-xs text-[#6D5851] w-full"
-                />
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingField !== null}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      uploadBrandImage('promoImageUrl', file);
+                    }}
+                    className="text-xs text-[#6D5851] w-full"
+                  />
+                  <DriveImagePickerButton
+                    folder="brand"
+                    disabled={uploadingField !== null}
+                    optimizeOptions={{ maxDimension: 1600 }}
+                    onImported={(url) => handleDriveBrandImported('promoImageUrl', url)}
+                    label="Elegir desde Google Drive"
+                  />
+                </div>
                 {uploadingField === 'promoImageUrl' && (
                   <p className="text-xs text-[#6D5851]">Optimizando y guardando promoción...</p>
                 )}
@@ -793,17 +841,26 @@ export function AdminSettingsPage() {
                 <label className="block text-xs uppercase tracking-wider text-[#6D5851]">
                   Fotografía del equipo o taller
                 </label>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={uploadingField !== null}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    uploadBrandImage('aboutImageUrl', file);
-                  }}
-                  className="text-xs text-[#6D5851] w-full"
-                />
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingField !== null}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      uploadBrandImage('aboutImageUrl', file);
+                    }}
+                    className="text-xs text-[#6D5851] w-full"
+                  />
+                  <DriveImagePickerButton
+                    folder="brand"
+                    disabled={uploadingField !== null}
+                    optimizeOptions={{ maxDimension: 1600 }}
+                    onImported={(url) => handleDriveBrandImported('aboutImageUrl', url)}
+                    label="Elegir desde Google Drive"
+                  />
+                </div>
                 {uploadingField === 'aboutImageUrl' && (
                   <p className="text-xs text-[#6D5851]">Optimizando y guardando fotografía...</p>
                 )}

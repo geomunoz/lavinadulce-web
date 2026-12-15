@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
-import { ShieldCheck, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
 import { Link, useRouter } from '../../lib/router';
+import { GoogleSignInButton } from '../../components/admin/GoogleSignInButton';
 
 export function AdminLoginPage() {
   const { adminUser, firebaseUser, loading, authError, signInWithGoogle, logout } = useAuth();
@@ -24,13 +25,13 @@ export function AdminLoginPage() {
     <div className="min-h-screen bg-brand-wash flex items-center justify-center p-6">
       <div className="w-full max-w-md bg-[#FDFBFA] p-8 md:p-10 rounded-2xl border border-[#C59B5F]/30 space-y-6 shadow-sm">
         <div className="text-center space-y-2">
-          <p className="text-xs uppercase tracking-[0.2em] text-[#C59B5F] font-medium">
+          <p className="text-xs uppercase tracking-[0.2em] text-[#845D24] font-semibold">
             Acceso Privado
           </p>
           <h1 className="font-serif text-3xl text-[#3D241C]">LA VIÑA DULCE</h1>
           <p className="text-sm text-[#6D5851] leading-relaxed">
             Inicia sesión con tu cuenta autorizada de Google para gestionar catálogos, creaciones,
-            cotizaciones y contenido del sitio.
+            cotizaciones y Google Drive.
           </p>
         </div>
 
@@ -50,15 +51,12 @@ export function AdminLoginPage() {
           </div>
         )}
 
-        <button
-          type="button"
+        <GoogleSignInButton
           onClick={handleGoogleLogin}
           disabled={loading}
-          className="btn-brand-sky w-full py-3.5 px-5 rounded-lg disabled:opacity-60 text-xs uppercase tracking-[0.18em] font-semibold flex items-center justify-center gap-2.5 transition-all cursor-pointer"
-        >
-          <ShieldCheck className="w-4 h-4" />
-          <span>{loading ? 'Verificando acceso...' : 'Continuar con Google'}</span>
-        </button>
+          label={loading ? 'Verificando acceso...' : 'Sign in with Google'}
+          className="w-full"
+        />
 
         <div className="pt-4 border-t border-[#C59B5F]/20 text-center">
           <Link

@@ -8,6 +8,7 @@ import {
   Sparkles,
   LogOut,
   ExternalLink,
+  HardDrive,
   Menu,
   X,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ const NAV = [
   { href: '/admin/catalogos', label: 'Catálogos', icon: FolderKanban },
   { href: '/admin/promociones', label: 'Promociones', icon: Sparkles },
   { href: '/admin/cotizaciones', label: 'Cotizaciones', icon: MessageSquareQuote },
+  { href: '/admin/drive', label: 'Google Drive', icon: HardDrive },
   { href: '/admin/configuracion', label: 'Web y Configuración', icon: Settings },
 ];
 

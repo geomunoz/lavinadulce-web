@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { AdminShell } from '../../components/admin/AdminShell';
+import { DriveImagePickerButton } from '../../components/admin/DriveImagePicker';
 import { SafeImage } from '../../components/public/SafeImage';
 import { useAuth } from '../../lib/auth-context';
 import { uploadAdminImage } from '../../lib/image-upload';
@@ -79,6 +80,27 @@ export function AdminProductsPage() {
       setError(err instanceof Error ? err.message : 'Error subiendo imagen');
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleDriveImported(uploadedUrl: string) {
+    setError(null);
+    const nextUrls = [...imageUrls, uploadedUrl];
+    setImageUrls(nextUrls);
+    if (editingId !== null) {
+      const res = await adminFetch(`/api/admin/products/${editingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageUrls: nextUrls }),
+      });
+      if (!res.ok) {
+        setError('La foto se importó, pero no se pudo guardar en el producto.');
+        return;
+      }
+      await load();
+      setUploadNotice('Fotografía importada desde Google Drive y publicada.');
+    } else {
+      setUploadNotice('Fotografía importada desde Google Drive. Pulsa «Guardar producto» para publicar.');
     }
   }
 
@@ -258,18 +280,25 @@ export function AdminProductsPage() {
             <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-2">
               Fotografías reales (computadora o celular)
             </label>
-            <input
-              type="file"
-              multiple
-              disabled={uploading}
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => {
-                const selected = e.target.files;
-                handleFileUpload(selected);
-                e.target.value = '';
-              }}
-              className="text-sm text-[#6D5851]"
-            />
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="file"
+                multiple
+                disabled={uploading}
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  const selected = e.target.files;
+                  handleFileUpload(selected);
+                  e.target.value = '';
+                }}
+                className="text-sm text-[#6D5851]"
+              />
+              <DriveImagePickerButton
+                folder="products"
+                disabled={uploading}
+                onImported={handleDriveImported}
+              />
+            </div>
             {uploading && (
               <p className="text-xs text-[#6D5851] mt-1.5">
                 Optimizando y subiendo imágenes al servidor...

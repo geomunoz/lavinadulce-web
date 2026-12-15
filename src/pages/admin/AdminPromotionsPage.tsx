@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AdminShell } from '../../components/admin/AdminShell';
+import { DriveImagePickerButton } from '../../components/admin/DriveImagePicker';
 import { useAuth } from '../../lib/auth-context';
 import { uploadAdminImage } from '../../lib/image-upload';
 import type { PromotionItem } from '../../types';
@@ -163,6 +164,26 @@ export function AdminPromotionsPage() {
       setError(err instanceof Error ? err.message : 'Error subiendo fotografía.');
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleDriveImported(url: string) {
+    setError(null);
+    setForm((prev) => ({ ...prev, imageUrl: url }));
+    if (editingId !== null) {
+      const res = await adminFetch(`/api/admin/promotions/${editingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageUrl: url }),
+      });
+      if (!res.ok) {
+        setError('La fotografía se importó, pero no se pudo guardar en la promoción.');
+        return;
+      }
+      await load();
+      setUploadNotice('Fotografía importada desde Google Drive y guardada automáticamente.');
+    } else {
+      setUploadNotice('Fotografía importada desde Google Drive. Pulsa «Crear promoción» para publicar.');
     }
   }
 
@@ -430,6 +451,11 @@ export function AdminPromotionsPage() {
                       }}
                     />
                   </label>
+                  <DriveImagePickerButton
+                    folder="promotions"
+                    disabled={uploading}
+                    onImported={handleDriveImported}
+                  />
                   {uploadNotice && !uploading && (
                     <span className="text-xs text-emerald-700 inline-flex items-center gap-1 font-medium">
                       <CheckCircle2 className="w-3.5 h-3.5" />

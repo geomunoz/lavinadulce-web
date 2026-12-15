@@ -89,7 +89,7 @@ export const siteSettings = pgTable('site_settings', {
   mapLat: doublePrecision('map_lat'),
   mapLng: doublePrecision('map_lng'),
   minAdvanceDays: integer('min_advance_days').notNull().default(3),
-  canonicalUrl: text('canonical_url').default('https://TUDOMINIO.com'),
+  canonicalUrl: text('canonical_url').default('https://lavinadulce.com'),
   aboutTitle: text('about_title').notNull().default('Quiénes somos'),
   aboutBody: text('about_body'),
   aboutImageUrl: text('about_image_url'),

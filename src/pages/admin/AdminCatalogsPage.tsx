@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { AdminShell } from '../../components/admin/AdminShell';
+import { DriveImagePickerButton } from '../../components/admin/DriveImagePicker';
 import { SafeImage } from '../../components/public/SafeImage';
 import { useAuth } from '../../lib/auth-context';
 import { uploadAdminImage } from '../../lib/image-upload';
@@ -61,6 +62,26 @@ export function AdminCatalogsPage() {
       setError(err instanceof Error ? err.message : 'Error subiendo portada');
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleDriveImported(url: string) {
+    setError(null);
+    setCoverImageUrl(url);
+    if (editingId !== null) {
+      const res = await adminFetch(`/api/admin/categories/${editingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ coverImageUrl: url }),
+      });
+      if (!res.ok) {
+        setError('La portada se importó, pero no se pudo guardar en la categoría.');
+        return;
+      }
+      await load();
+      setUploadNotice('Portada importada desde Google Drive y guardada automáticamente.');
+    } else {
+      setUploadNotice('Portada importada desde Google Drive. Pulsa «Guardar categoría» para publicar.');
     }
   }
 
@@ -185,17 +206,24 @@ export function AdminCatalogsPage() {
             <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1.5">
               Fotografía de portada
             </label>
-            <input
-              type="file"
-              disabled={uploading}
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                uploadCover(file);
-              }}
-              className="text-sm text-[#6D5851]"
-            />
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="file"
+                disabled={uploading}
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  uploadCover(file);
+                }}
+                className="text-sm text-[#6D5851]"
+              />
+              <DriveImagePickerButton
+                folder="categories"
+                disabled={uploading}
+                onImported={handleDriveImported}
+              />
+            </div>
             {uploading && (
               <p className="text-xs text-[#6D5851] mt-1.5">
                 Optimizando y subiendo portada al servidor...
