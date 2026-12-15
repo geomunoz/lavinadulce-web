@@ -27,7 +27,7 @@ export function HeroSection({
       <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
         <div className="lg:col-span-6 flex flex-col justify-center space-y-5 sm:space-y-6">
           <div className="min-w-0 space-y-1.5">
-            <p className="text-sm sm:text-base font-bold tracking-[0.18em] uppercase text-[#3D241C]">
+            <p className="text-[20px] font-bold tracking-[0.18em] uppercase text-[#3D241C]">
               TU PASTELERÍA EN LOJA
             </p>
             <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#845D24]">

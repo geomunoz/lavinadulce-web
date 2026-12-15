@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AdminShell } from '../../components/admin/AdminShell';
+import { WorkshopNotesPanel } from '../../components/admin/WorkshopNotesPanel';
+import { FirestoreErrorBoundary } from '../../components/FirestoreErrorBoundary';
 import { useAuth } from '../../lib/auth-context';
 import { Link } from '../../lib/router';
 import type { AdminDashboardPayload } from '../../types';
@@ -170,6 +172,10 @@ export function AdminDashboardPage() {
             </div>
           )}
         </div>
+
+        <FirestoreErrorBoundary>
+          <WorkshopNotesPanel />
+        </FirestoreErrorBoundary>
       </div>
     </AdminShell>
   );

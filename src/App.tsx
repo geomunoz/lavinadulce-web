@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './lib/auth-context';
+import { FirestoreErrorBoundary } from './components/FirestoreErrorBoundary';
 import { RouterProvider, useRouter } from './lib/router';
 import { HomePage } from './pages/HomePage';
 import { PrivacyPolicyPage, TermsOfServicePage } from './pages/LegalPages';
@@ -139,7 +140,9 @@ export default function App() {
             </span>
           </div>
         )}
-        <AppRoutes />
+        <FirestoreErrorBoundary>
+          <AppRoutes />
+        </FirestoreErrorBoundary>
       </AuthProvider>
     </RouterProvider>
   );
