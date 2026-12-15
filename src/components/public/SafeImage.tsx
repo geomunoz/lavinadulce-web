@@ -7,6 +7,7 @@ interface SafeImageProps {
   fallbackTitle?: string;
   fallbackSubtitle?: string;
   compact?: boolean;
+  loading?: 'eager' | 'lazy';
 }
 
 export function SafeImage({
@@ -16,6 +17,7 @@ export function SafeImage({
   fallbackTitle = 'LA VIÑA DULCE',
   fallbackSubtitle = 'Fotografía real disponible próximamente',
   compact = false,
+  loading = 'lazy',
 }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
 
@@ -26,21 +28,21 @@ export function SafeImage({
   if (!src || failed) {
     return (
       <div className="w-full h-full bg-[#EFE6DC] flex flex-col items-center justify-center p-6 text-center select-none">
-        <div className="w-full h-full border border-[#C5A059]/35 rounded-xl flex flex-col items-center justify-center p-4">
-          {!compact && <span className="w-12 h-px bg-[#C5A059]/60 mb-4" />}
+        <div className="w-full h-full border border-[#C59B5F]/35 rounded-xl flex flex-col items-center justify-center p-4">
+          {!compact && <span className="w-12 h-px bg-[#C59B5F]/60 mb-4" />}
           <p
-            className={`font-serif text-[#2B2623] tracking-wide ${
+            className={`font-serif text-[#3D241C] tracking-wide ${
               compact ? 'text-sm' : 'text-xl md:text-2xl'
             }`}
           >
             {fallbackTitle}
           </p>
           {!compact && (
-            <p className="mt-2 text-xs text-[#6B625D] max-w-[22ch] leading-relaxed">
+            <p className="mt-2 text-xs text-[#6D5851] max-w-[22ch] leading-relaxed">
               {fallbackSubtitle}
             </p>
           )}
-          {!compact && <span className="w-12 h-px bg-[#C5A059]/60 mt-4" />}
+          {!compact && <span className="w-12 h-px bg-[#C59B5F]/60 mt-4" />}
         </div>
       </div>
     );
@@ -50,6 +52,8 @@ export function SafeImage({
     <img
       src={src}
       alt={alt}
+      loading={loading}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

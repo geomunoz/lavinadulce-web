@@ -9,24 +9,35 @@ import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import {
   createCategory,
   createProduct,
+  createPromotion,
   createPublicQuoteRequest,
   deleteCategory,
   deleteProduct,
+  deletePromotion,
   getAdminDashboardData,
   getPublicHomeData,
   getSiteSettings,
+  getUploadedMedia,
   listAdminCategories,
   listAdminProducts,
+  listAdminPromotions,
   listAdminQuotes,
   reorderCategories,
+  saveUploadedMedia,
   updateAdminQuote,
   updateCategory,
   updateProduct,
+  updatePromotion,
   updateSiteSettings,
   type QuoteStatusValue,
 } from './src/db/repository.ts';
 import { updateAuthorizedAdminEmail } from './src/db/users.ts';
-import { categorySchema, productSchema, publicQuoteSchema } from './src/lib/validation.ts';
+import {
+  categorySchema,
+  productSchema,
+  promotionSchema,
+  publicQuoteSchema,
+} from './src/lib/validation.ts';
 import { buildQuoteWhatsAppMessage, buildWhatsAppUrl } from './src/lib/whatsapp.ts';
 
 dotenv.config();
@@ -39,7 +50,7 @@ const ALLOWED_MIME: Record<string, string> = {
   'image/webp': 'webp',
 };
 
-const VALID_FOLDERS = new Set(['products', 'categories', 'quotes', 'brand']);
+const VALID_FOLDERS = new Set(['products', 'categories', 'quotes', 'brand', 'promotions']);
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -55,17 +66,19 @@ const upload = multer({
 
 async function saveBufferImage(
   file: Express.Multer.File,
-  folder: 'products' | 'categories' | 'quotes' | 'brand'
+  folder: 'products' | 'categories' | 'quotes' | 'brand' | 'promotions'
 ): Promise<string> {
   const ext = ALLOWED_MIME[file.mimetype];
   if (!ext) {
     throw new Error('Formato no permitido. Usa JPG, PNG o WebP.');
   }
-  const targetDir = path.join(UPLOAD_ROOT, folder);
-  await fs.promises.mkdir(targetDir, { recursive: true });
   const filename = `${Date.now()}-${crypto.randomUUID()}.${ext}`;
-  await fs.promises.writeFile(path.join(targetDir, filename), file.buffer);
-  return `/uploads/${folder}/${filename}`;
+  return saveUploadedMedia({
+    folder,
+    filename,
+    mimeType: file.mimetype,
+    buffer: file.buffer,
+  });
 }
 
 async function startServer() {
@@ -73,13 +86,61 @@ async function startServer() {
   app.use(express.json({ limit: '2mb' }));
 
   await fs.promises.mkdir(UPLOAD_ROOT, { recursive: true });
+  const serveUploadedMedia = async (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    try {
+      const folder = String(req.params.folder || '');
+      const filename = String(req.params.filename || '');
+      if (!VALID_FOLDERS.has(folder) || !/^[a-zA-Z0-9._-]+$/.test(filename)) {
+        return res.status(400).end();
+      }
+      const media = await getUploadedMedia(folder, filename);
+      if (media) {
+        const buffer = Buffer.from(media.dataBase64, 'base64');
+        res.setHeader('Content-Type', media.mimeType);
+        res.setHeader('Content-Length', String(buffer.length));
+        res.setHeader(
+          'Cache-Control',
+          folder === 'quotes' ? 'private, no-store' : 'public, max-age=31536000, immutable'
+        );
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return res.send(buffer);
+      }
+      return next();
+    } catch (error) {
+      return next(error);
+    }
+  };
+  app.get('/api/media/quotes/:filename', requireAuth, (req, res, next) => {
+    req.params.folder = 'quotes';
+    return serveUploadedMedia(req, res, next);
+  });
+  app.get('/uploads/quotes/:filename', requireAuth, (req, res, next) => {
+    req.params.folder = 'quotes';
+    return serveUploadedMedia(req, res, next);
+  });
+  app.use('/uploads/quotes', (_req, res) => {
+    res.status(401).end();
+  });
+  app.get('/api/media/:folder/:filename', serveUploadedMedia);
+  app.get('/uploads/:folder/:filename', serveUploadedMedia);
   app.use('/uploads', express.static(UPLOAD_ROOT));
+  app.use('/uploads', (_req, res) => {
+    res.status(404).end();
+  });
+  app.use('/api/media', (_req, res) => {
+    res.status(404).end();
+  });
   app.use('/assets', express.static(path.join(process.cwd(), 'public', 'assets')));
 
   // --- PUBLIC ROUTES ---
 
   app.get('/api/public/home', async (_req, res) => {
     try {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       const data = await getPublicHomeData();
       const mapsApiKey =
         process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || '';
@@ -99,8 +160,16 @@ async function startServer() {
         email: req.body.email ?? '',
         celebrationType: req.body.celebrationType,
         eventDate: req.body.eventDate,
-        estimatedPortions: req.body.estimatedPortions,
-        cakeDescription: req.body.cakeDescription,
+        estimatedPortions: req.body.estimatedPortions ?? '',
+        cakeSize: req.body.cakeSize ?? '',
+        cakeShape: req.body.cakeShape ?? '',
+        tiersCount: req.body.tiersCount ?? '',
+        batterFlavor: req.body.batterFlavor ?? '',
+        fillingType: req.body.fillingType ?? '',
+        needsDelivery: req.body.needsDelivery,
+        deliveryAddress: req.body.deliveryAddress ?? '',
+        privacyAccepted: req.body.privacyAccepted,
+        cakeDescription: req.body.cakeDescription ?? '',
         desiredTheme: req.body.desiredTheme,
       });
 
@@ -110,21 +179,50 @@ async function startServer() {
         });
       }
 
+      if (parsed.data.needsDelivery && !parsed.data.deliveryAddress) {
+        return res.status(400).json({
+          error: 'Indica el sector o dirección para coordinar la entrega a domicilio.',
+        });
+      }
+
+      const settings = await getSiteSettings();
+      const minAdvanceDays = Math.max(0, Number(settings?.minAdvanceDays ?? 3));
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const minAllowed = new Date(today);
+      minAllowed.setDate(minAllowed.getDate() + minAdvanceDays);
+      const eventDate = new Date(parsed.data.eventDate);
+      if (Number.isNaN(eventDate.getTime()) || eventDate < minAllowed) {
+        return res.status(400).json({
+          error: `La fecha del evento debe tener al menos ${minAdvanceDays} días de anticipación.`,
+        });
+      }
+
       let referenceImageUrl: string | null = null;
       if (req.file) {
         referenceImageUrl = await saveBufferImage(req.file, 'quotes');
       }
 
-      const eventDate = new Date(parsed.data.eventDate);
+      const resolvedDesiredTheme =
+        parsed.data.desiredTheme?.trim() || `Pastel de ${parsed.data.celebrationType}`;
+
       const { quote, businessWhatsapp } = await createPublicQuoteRequest({
         clientName: parsed.data.clientName,
         whatsapp: parsed.data.whatsapp,
         email: parsed.data.email || null,
         celebrationType: parsed.data.celebrationType,
         eventDate,
-        estimatedPortions: parsed.data.estimatedPortions,
-        cakeDescription: parsed.data.cakeDescription,
-        desiredTheme: parsed.data.desiredTheme,
+        estimatedPortions: parsed.data.estimatedPortions ?? null,
+        cakeSize: parsed.data.cakeSize || null,
+        cakeShape: parsed.data.cakeShape || null,
+        tiersCount: parsed.data.tiersCount || null,
+        batterFlavor: parsed.data.batterFlavor || null,
+        fillingType: parsed.data.fillingType || null,
+        needsDelivery: parsed.data.needsDelivery,
+        deliveryAddress: parsed.data.deliveryAddress || null,
+        privacyAccepted: parsed.data.privacyAccepted,
+        cakeDescription: parsed.data.cakeDescription || null,
+        desiredTheme: resolvedDesiredTheme,
         referenceImageUrl,
       });
 
@@ -136,6 +234,13 @@ async function startServer() {
         celebrationType: quote.celebrationType,
         eventDate: quote.eventDate.toISOString().slice(0, 10),
         estimatedPortions: quote.estimatedPortions,
+        cakeSize: quote.cakeSize,
+        cakeShape: quote.cakeShape,
+        tiersCount: quote.tiersCount,
+        batterFlavor: quote.batterFlavor,
+        fillingType: quote.fillingType,
+        needsDelivery: quote.needsDelivery,
+        deliveryAddress: quote.deliveryAddress,
         cakeDescription: quote.cakeDescription,
         desiredTheme: quote.desiredTheme,
         hasReferenceImage: Boolean(quote.referenceImageUrl),
@@ -180,7 +285,7 @@ async function startServer() {
       }
       const rawFolder = String(req.body.folder || 'products');
       const folder = VALID_FOLDERS.has(rawFolder)
-        ? (rawFolder as 'products' | 'categories' | 'quotes' | 'brand')
+        ? (rawFolder as 'products' | 'categories' | 'quotes' | 'brand' | 'promotions')
         : 'products';
 
       const url = await saveBufferImage(req.file, folder);
@@ -311,6 +416,100 @@ async function startServer() {
         return res.status(400).json({ error: 'ID inválido.' });
       }
       await deleteProduct(id);
+      return res.json({ ok: true });
+    } catch (error) {
+      return res.status(500).json({ error: error instanceof Error ? error.message : 'Error.' });
+    }
+  });
+
+  // Promotions
+  app.get('/api/admin/promotions', requireAuth, async (_req, res) => {
+    try {
+      const rows = await listAdminPromotions();
+      res.json(rows);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : 'Error.' });
+    }
+  });
+
+  app.post('/api/admin/promotions', requireAuth, async (req, res) => {
+    try {
+      const parsed = promotionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Datos inválidos' });
+      }
+      const startsAt = parsed.data.startsAt ? new Date(parsed.data.startsAt) : null;
+      const endsAt = parsed.data.endsAt ? new Date(parsed.data.endsAt) : null;
+      if (startsAt && Number.isNaN(startsAt.getTime())) {
+        return res.status(400).json({ error: 'Fecha de inicio inválida.' });
+      }
+      if (endsAt && Number.isNaN(endsAt.getTime())) {
+        return res.status(400).json({ error: 'Fecha de finalización inválida.' });
+      }
+      if (startsAt && endsAt && endsAt < startsAt) {
+        return res.status(400).json({ error: 'La fecha de finalización debe ser posterior a la de inicio.' });
+      }
+
+      const created = await createPromotion({
+        kicker: parsed.data.kicker,
+        title: parsed.data.title,
+        subtitle: parsed.data.subtitle,
+        highlight: parsed.data.highlight ?? null,
+        imageUrl: parsed.data.imageUrl ?? null,
+        ctaLabel: parsed.data.ctaLabel,
+        secondaryCtaLabel: parsed.data.secondaryCtaLabel ?? null,
+        startsAt,
+        endsAt,
+        isActive: parsed.data.isActive,
+        sortOrder: parsed.data.sortOrder,
+      });
+      return res.status(201).json(created);
+    } catch (error) {
+      return res.status(500).json({ error: error instanceof Error ? error.message : 'Error.' });
+    }
+  });
+
+  app.patch('/api/admin/promotions/:id', requireAuth, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'ID inválido.' });
+      }
+      const parsed = promotionSchema.partial().safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Datos inválidos' });
+      }
+      const patch: Record<string, unknown> = { ...parsed.data };
+      if ('startsAt' in parsed.data) {
+        const dt = parsed.data.startsAt ? new Date(parsed.data.startsAt) : null;
+        if (dt && Number.isNaN(dt.getTime())) {
+          return res.status(400).json({ error: 'Fecha de inicio inválida.' });
+        }
+        patch.startsAt = dt;
+      }
+      if ('endsAt' in parsed.data) {
+        const dt = parsed.data.endsAt ? new Date(parsed.data.endsAt) : null;
+        if (dt && Number.isNaN(dt.getTime())) {
+          return res.status(400).json({ error: 'Fecha de finalización inválida.' });
+        }
+        patch.endsAt = dt;
+      }
+
+      const updated = await updatePromotion(id, patch);
+      if (!updated) return res.status(404).json({ error: 'Promoción no encontrada.' });
+      return res.json(updated);
+    } catch (error) {
+      return res.status(500).json({ error: error instanceof Error ? error.message : 'Error.' });
+    }
+  });
+
+  app.delete('/api/admin/promotions/:id', requireAuth, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'ID inválido.' });
+      }
+      await deletePromotion(id);
       return res.json({ ok: true });
     } catch (error) {
       return res.status(500).json({ error: error instanceof Error ? error.message : 'Error.' });
@@ -503,14 +702,82 @@ async function startServer() {
         'businessHours',
         'mapPlaceTitle',
         'mapAddress',
+        'canonicalUrl',
+        'aboutTitle',
+        'aboutBody',
+        'aboutImageUrl',
       ] as const;
 
-      const payload: Record<string, string | number | boolean | string[] | null> = {};
+      const payload: Record<string, unknown> = {};
       for (const key of stringFields) {
         if (key in req.body) {
           payload[key] =
             req.body[key] === '' || req.body[key] === null ? null : String(req.body[key]);
         }
+      }
+
+      if ('minAdvanceDays' in req.body) {
+        const parsedDays = Number(req.body.minAdvanceDays);
+        if (Number.isInteger(parsedDays) && parsedDays >= 0 && parsedDays <= 60) {
+          payload.minAdvanceDays = parsedDays;
+        }
+      }
+
+      if ('howToOrderSteps' in req.body && Array.isArray(req.body.howToOrderSteps)) {
+        const rawSteps = req.body.howToOrderSteps as Array<{ title?: unknown; description?: unknown }>;
+        payload.howToOrderSteps = rawSteps
+          .filter((s) => Boolean(s && typeof s === 'object'))
+          .map((s) => ({
+            title: String(s.title ?? '').trim(),
+            description: String(s.description ?? '').trim(),
+          }))
+          .filter((s) => s.title.length > 0 && s.description.length > 0);
+      }
+
+      if ('flavorsList' in req.body && Array.isArray(req.body.flavorsList)) {
+        const rawFlavors = req.body.flavorsList as Array<{ type?: unknown; name?: unknown; description?: unknown }>;
+        payload.flavorsList = rawFlavors
+          .filter((f) => Boolean(f && typeof f === 'object'))
+          .map((f) => ({
+            type: f.type === 'relleno' ? ('relleno' as const) : ('masa' as const),
+            name: String(f.name ?? '').trim(),
+            description: String(f.description ?? '').trim(),
+          }))
+          .filter((f) => f.name.length > 0);
+      }
+
+      if ('sizePriceRows' in req.body && Array.isArray(req.body.sizePriceRows)) {
+        const rawRows = req.body.sizePriceRows as Array<{ size?: unknown; portions?: unknown; priceFrom?: unknown }>;
+        payload.sizePriceRows = rawRows
+          .filter((r) => Boolean(r && typeof r === 'object'))
+          .map((r) => ({
+            size: String(r.size ?? '').trim(),
+            portions: String(r.portions ?? '').trim(),
+            priceFrom: String(r.priceFrom ?? '').trim(),
+          }))
+          .filter((r) => r.size.length > 0 || r.portions.length > 0 || r.priceFrom.length > 0);
+      }
+
+      if ('faqItems' in req.body && Array.isArray(req.body.faqItems)) {
+        const rawFaqs = req.body.faqItems as Array<{ question?: unknown; answer?: unknown }>;
+        payload.faqItems = rawFaqs
+          .filter((q) => Boolean(q && typeof q === 'object'))
+          .map((q) => ({
+            question: String(q.question ?? '').trim(),
+            answer: String(q.answer ?? '').trim(),
+          }))
+          .filter((q) => q.question.length > 0 && q.answer.length > 0);
+      }
+
+      if ('testimonials' in req.body && Array.isArray(req.body.testimonials)) {
+        const rawTestimonials = req.body.testimonials as Array<{ author?: unknown; occasion?: unknown; quote?: unknown }>;
+        payload.testimonials = rawTestimonials
+          .filter((t) => Boolean(t && typeof t === 'object'))
+          .map((t) => ({
+            author: String(t.author ?? '').trim(),
+            occasion: String(t.occasion ?? '').trim(),
+            quote: String(t.quote ?? '').trim(),
+          }));
       }
 
       if ('storyImages' in req.body && Array.isArray(req.body.storyImages)) {

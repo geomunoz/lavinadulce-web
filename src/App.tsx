@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './lib/auth-context';
 import { RouterProvider, useRouter } from './lib/router';
 import { HomePage } from './pages/HomePage';
+import { PrivacyPolicyPage, TermsOfServicePage } from './pages/LegalPages';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminProductsPage } from './pages/admin/AdminProductsPage';
 import { AdminCatalogsPage } from './pages/admin/AdminCatalogsPage';
+import { AdminPromotionsPage } from './pages/admin/AdminPromotionsPage';
 import { AdminQuotesPage } from './pages/admin/AdminQuotesPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 
@@ -37,6 +39,14 @@ function AdminGuard({ children }: { children: React.ReactNode }) {
 function AppRoutes() {
   const { pathname } = useRouter();
 
+  if (pathname === '/privacidad') {
+    return <PrivacyPolicyPage />;
+  }
+
+  if (pathname === '/terminos') {
+    return <TermsOfServicePage />;
+  }
+
   if (pathname === '/admin/login') {
     return <AdminLoginPage />;
   }
@@ -61,6 +71,14 @@ function AppRoutes() {
     return (
       <AdminGuard>
         <AdminCatalogsPage />
+      </AdminGuard>
+    );
+  }
+
+  if (pathname === '/admin/promociones') {
+    return (
+      <AdminGuard>
+        <AdminPromotionsPage />
       </AdminGuard>
     );
   }

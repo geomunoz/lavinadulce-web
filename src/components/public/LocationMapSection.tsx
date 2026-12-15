@@ -8,8 +8,9 @@ import {
   useAdvancedMarkerRef,
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
-import { Clock, ExternalLink, Mail, MapPin } from 'lucide-react';
+import { Clock, ExternalLink, Mail, MapPin, MessageCircle } from 'lucide-react';
 import type { SiteSettings } from '../../types';
+import { sanitizePhoneForWa } from '../../lib/whatsapp';
 
 interface Coordinates {
   lat: number;
@@ -163,6 +164,7 @@ export function LocationMapSection({
   const hasLng = typeof settings?.mapLng === 'number' && Number.isFinite(settings.mapLng);
   const initialLat = hasLat ? (settings!.mapLat as number) : null;
   const initialLng = hasLng ? (settings!.mapLng as number) : null;
+  const businessWa = sanitizePhoneForWa(settings?.whatsappNumber);
 
   if (!displayAddress && !hasLat && !hasLng) {
     return null;
@@ -174,18 +176,21 @@ export function LocationMapSection({
       : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayAddress)}`;
 
   return (
-    <section id="ubicacion" className="py-20 md:py-24 px-6 bg-brand-wash border-t border-[#C59B5F]/20">
+    <section
+      id="ubicacion"
+      className="py-16 md:py-24 px-4 sm:px-6 bg-brand-wash border-t border-[#C59B5F]/20"
+    >
       <div className="max-w-7xl mx-auto">
         <div className="grid lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-5 bg-[#FDFBFA] rounded-2xl border border-[#C59B5F]/25 p-8 md:p-10 flex flex-col justify-between space-y-8">
+          <div className="lg:col-span-5 bg-[#FDFBFA] rounded-2xl border border-[#C59B5F]/25 p-6 sm:p-8 md:p-10 flex flex-col justify-between space-y-8">
             <div className="space-y-4">
-              <p className="text-xs font-medium tracking-[0.22em] uppercase text-[#C59B5F]">
-                Ubicación
+              <p className="text-xs font-semibold tracking-[0.22em] uppercase text-[#845D24]">
+                Ubicación y Contacto
               </p>
               <h2 className="font-serif text-3xl md:text-4xl text-[#3D241C] text-balance">
                 {placeTitle}
               </h2>
-              <p className="text-sm text-[#6D5851] leading-relaxed">
+              <p className="text-sm text-[#59463F] leading-relaxed">
                 Te esperamos para asesorarte en persona y coordinar cada detalle de tu celebración.
               </p>
 
@@ -194,7 +199,7 @@ export function LocationMapSection({
                   <div className="flex items-start gap-3">
                     <MapPin className="w-4 h-4 text-[#EC6BA9] shrink-0 mt-1" />
                     <div>
-                      <p className="text-xs uppercase tracking-wider text-[#6D5851]">Dirección</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#59463F]">Dirección</p>
                       <p className="mt-0.5 leading-relaxed">{displayAddress}</p>
                     </div>
                   </div>
@@ -204,7 +209,7 @@ export function LocationMapSection({
                   <div className="flex items-start gap-3">
                     <Clock className="w-4 h-4 text-[#1DB5ED] shrink-0 mt-1" />
                     <div>
-                      <p className="text-xs uppercase tracking-wider text-[#6D5851]">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#59463F]">
                         Horarios de atención
                       </p>
                       <p className="mt-0.5">{settings.businessHours}</p>
@@ -214,31 +219,49 @@ export function LocationMapSection({
 
                 {settings?.contactEmail && (
                   <div className="flex items-start gap-3">
-                    <Mail className="w-4 h-4 text-[#C59B5F] shrink-0 mt-1" />
+                    <Mail className="w-4 h-4 text-[#845D24] shrink-0 mt-1" />
                     <div>
-                      <p className="text-xs uppercase tracking-wider text-[#6D5851]">Correo</p>
-                      <p className="mt-0.5">{settings.contactEmail}</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#59463F]">Correo</p>
+                      <a
+                        href={`mailto:${settings.contactEmail}`}
+                        className="mt-0.5 inline-block hover:text-[#1DB5ED] underline underline-offset-4 break-all"
+                      >
+                        {settings.contactEmail}
+                      </a>
                     </div>
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-2 flex flex-col sm:flex-row flex-wrap gap-3">
               <a
                 href={externalMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-brand-sky inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap"
+                className="btn-brand-sky inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-lg text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap"
               >
                 <span>Cómo llegar en Google Maps</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
+              {businessWa && (
+                <a
+                  href={`https://wa.me/${businessWa}?text=${encodeURIComponent(
+                    'Hola LA VIÑA DULCE, quisiera consultar sobre sus pasteles personalizados.'
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-brand-rose inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-lg border border-[#EC6BA9]/35 text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp directo</span>
+                </a>
+              )}
             </div>
           </div>
 
           <div className="lg:col-span-7">
-            <div className="w-full h-[380px] md:h-[440px] rounded-2xl overflow-hidden border border-[#C59B5F]/30 bg-[#F6F0EE]">
+            <div className="w-full h-[340px] sm:h-[380px] md:h-[440px] rounded-2xl overflow-hidden border border-[#C59B5F]/30 bg-[#F6F0EE]">
               {effectiveKey ? (
                 <APIProvider apiKey={effectiveKey} language="es" libraries={['marker', 'places']}>
                   <InteractiveLocationMap

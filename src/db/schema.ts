@@ -14,6 +14,7 @@ import {
 
 export const quoteStatusEnum = pgEnum('quote_status', [
   'PENDIENTE',
+  'CONTACTADO',
   'EN_REVISION',
   'COTIZADA',
   'CONFIRMADA',
@@ -33,12 +34,12 @@ export const users = pgTable('users', {
 
 export const siteSettings = pgTable('site_settings', {
   id: text('id').primaryKey(),
-  businessName: text('business_name').notNull().default('LA VIÑA DULCE'),
+  businessName: text('business_name').notNull().default('PASTELERÍA LA VIÑA DULCE'),
   logoUrl: text('logo_url'),
   heroImageUrl: text('hero_image_url'),
   heroTitle: text('hero_title')
     .notNull()
-    .default('Momentos especiales, creaciones inolvidables'),
+    .default('¡Somos parte de tus momentos felices!'),
   heroSubtitle: text('hero_subtitle')
     .notNull()
     .default('Creamos pasteles únicos para celebrar los momentos que merecen ser recordados'),
@@ -50,9 +51,9 @@ export const siteSettings = pgTable('site_settings', {
   promoSubtitle: text('promo_subtitle')
     .notNull()
     .default(
-      'Reserva tu pastel personalizado esta semana y recibe un detalle especial en la decoración artesanal de tu evento.'
+      'Reserva tu pastel personalizado y recibe un detalle especial en la decoración artesanal de tu evento.'
     ),
-  promoHighlight: text('promo_highlight').default('Válido reservando durante esta semana'),
+  promoHighlight: text('promo_highlight').default('Válido hasta el [FECHA FIN]'),
   promoImageUrl: text('promo_image_url'),
   storyTitle: text('story_title').notNull().default('Nuestra Historia y Esencia'),
   storyBody: text('story_body')
@@ -82,11 +83,36 @@ export const siteSettings = pgTable('site_settings', {
   facebookUrl: text('facebook_url'),
   contactEmail: text('contact_email'),
   address: text('address'),
-  businessHours: text('business_hours'),
+  businessHours: text('business_hours').default('Lunes a domingo, 08:00 a 20:30'),
   mapPlaceTitle: text('map_place_title').notNull().default('Visítanos en nuestro taller'),
   mapAddress: text('map_address'),
   mapLat: doublePrecision('map_lat'),
   mapLng: doublePrecision('map_lng'),
+  minAdvanceDays: integer('min_advance_days').notNull().default(3),
+  canonicalUrl: text('canonical_url').default('https://TUDOMINIO.com'),
+  aboutTitle: text('about_title').notNull().default('Quiénes somos'),
+  aboutBody: text('about_body'),
+  aboutImageUrl: text('about_image_url'),
+  howToOrderSteps: jsonb('how_to_order_steps')
+    .$type<Array<{ title: string; description: string }>>()
+    .notNull()
+    .default([]),
+  flavorsList: jsonb('flavors_list')
+    .$type<Array<{ type: 'masa' | 'relleno'; name: string; description: string }>>()
+    .notNull()
+    .default([]),
+  sizePriceRows: jsonb('size_price_rows')
+    .$type<Array<{ size: string; portions: string; priceFrom: string }>>()
+    .notNull()
+    .default([]),
+  faqItems: jsonb('faq_items')
+    .$type<Array<{ question: string; answer: string }>>()
+    .notNull()
+    .default([]),
+  testimonials: jsonb('testimonials')
+    .$type<Array<{ author: string; occasion: string; quote: string }>>()
+    .notNull()
+    .default([]),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
@@ -133,8 +159,16 @@ export const quoteRequests = pgTable('quote_requests', {
   email: text('email'),
   celebrationType: text('celebration_type').notNull(),
   eventDate: timestamp('event_date').notNull(),
-  estimatedPortions: integer('estimated_portions').notNull(),
-  cakeDescription: text('cake_description').notNull(),
+  estimatedPortions: integer('estimated_portions'),
+  cakeSize: text('cake_size'),
+  cakeShape: text('cake_shape'),
+  tiersCount: text('tiers_count'),
+  batterFlavor: text('batter_flavor'),
+  fillingType: text('filling_type'),
+  needsDelivery: boolean('needs_delivery').notNull().default(false),
+  deliveryAddress: text('delivery_address'),
+  privacyAccepted: boolean('privacy_accepted').notNull().default(true),
+  cakeDescription: text('cake_description'),
   desiredTheme: text('desired_theme').notNull(),
   referenceImageUrl: text('reference_image_url'),
   status: quoteStatusEnum('status').notNull().default('PENDIENTE'),
@@ -153,6 +187,33 @@ export const quoteStatusHistory = pgTable('quote_status_history', {
   toStatus: quoteStatusEnum('to_status').notNull(),
   note: text('note'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const uploadedMedia = pgTable('uploaded_media', {
+  id: serial('id').primaryKey(),
+  folder: text('folder').notNull(),
+  filename: text('filename').notNull().unique(),
+  mimeType: text('mime_type').notNull(),
+  dataBase64: text('data_base64').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const promotions = pgTable('promotions', {
+  id: serial('id').primaryKey(),
+  kicker: text('kicker').notNull().default('Promoción de la Semana'),
+  title: text('title').notNull(),
+  subtitle: text('subtitle').notNull(),
+  highlight: text('highlight'),
+  imageUrl: text('image_url'),
+  ctaLabel: text('cta_label').notNull().default('Solicitar esta promoción'),
+  secondaryCtaLabel: text('secondary_cta_label').default('Explorar catálogos'),
+  startsAt: timestamp('starts_at'),
+  endsAt: timestamp('ends_at'),
+  isActive: boolean('is_active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
 export const categoriesRelations = relations(categories, ({ many }) => ({

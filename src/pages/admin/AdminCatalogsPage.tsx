@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { AdminShell } from '../../components/admin/AdminShell';
 import { SafeImage } from '../../components/public/SafeImage';
 import { useAuth } from '../../lib/auth-context';
+import { uploadAdminImage } from '../../lib/image-upload';
 import type { AdminCategoryItem } from '../../types';
 
 export function AdminCatalogsPage() {
@@ -10,6 +12,8 @@ export function AdminCatalogsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState('');
@@ -36,16 +40,28 @@ export function AdminCatalogsPage() {
   async function uploadCover(file: File | undefined) {
     if (!file) return;
     setError(null);
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('folder', 'categories');
-    const res = await adminFetch('/api/admin/upload', { method: 'POST', body: fd });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Error subiendo portada');
-      return;
+    setUploadNotice(null);
+    setUploading(true);
+    try {
+      const url = await uploadAdminImage(adminFetch, file, 'categories');
+      setCoverImageUrl(url);
+      if (editingId !== null) {
+        const res = await adminFetch(`/api/admin/categories/${editingId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ coverImageUrl: url }),
+        });
+        if (!res.ok) throw new Error('La portada subió, pero no se pudo guardar en la categoría.');
+        await load();
+        setUploadNotice('Portada optimizada, subida y guardada automáticamente.');
+      } else {
+        setUploadNotice('Portada subida al servidor. Pulsa «Guardar categoría» para publicar.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error subiendo portada');
+    } finally {
+      setUploading(false);
     }
-    if (data.url) setCoverImageUrl(data.url);
   }
 
   function resetForm() {
@@ -53,6 +69,7 @@ export function AdminCatalogsPage() {
     setName('');
     setDescription('');
     setCoverImageUrl('');
+    setUploadNotice(null);
   }
 
   async function saveCategory(e: React.FormEvent) {
@@ -170,10 +187,26 @@ export function AdminCatalogsPage() {
             </label>
             <input
               type="file"
+              disabled={uploading}
               accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => uploadCover(e.target.files?.[0])}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                uploadCover(file);
+              }}
               className="text-sm text-[#6D5851]"
             />
+            {uploading && (
+              <p className="text-xs text-[#6D5851] mt-1.5">
+                Optimizando y subiendo portada al servidor...
+              </p>
+            )}
+            {uploadNotice && !uploading && (
+              <p className="text-xs text-emerald-700 mt-1.5 inline-flex items-center gap-1 font-medium">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {uploadNotice}
+              </p>
+            )}
             {coverImageUrl && (
               <div className="mt-3 flex items-center gap-3">
                 <img
@@ -195,10 +228,16 @@ export function AdminCatalogsPage() {
           <div className="flex gap-3">
             <button
               type="submit"
-              disabled={saving}
-              className="btn-brand-sky px-6 py-2.5 rounded-lg text-xs uppercase tracking-wider font-semibold cursor-pointer"
+              disabled={saving || uploading}
+              className="btn-brand-sky px-6 py-2.5 rounded-lg disabled:opacity-60 text-xs uppercase tracking-wider font-semibold cursor-pointer"
             >
-              {saving ? 'Guardando...' : editingId ? 'Actualizar categoría' : 'Guardar categoría'}
+              {uploading
+                ? 'Subiendo portada...'
+                : saving
+                ? 'Guardando...'
+                : editingId
+                ? 'Actualizar categoría'
+                : 'Guardar categoría'}
             </button>
             {editingId && (
               <button

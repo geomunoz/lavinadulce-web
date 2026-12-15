@@ -11,8 +11,9 @@
   --color-cream-brand: #FDFBFA;
   --color-beige-brand: #F6F0EE;
   --color-gold-brand: #C59B5F;
+  --color-gold-text: #845D24;
   --color-ink-brand: #3D241C;
-  --color-ink-muted: #6D5851;
+  --color-ink-muted: #59463F;
 }
 
 @layer base {

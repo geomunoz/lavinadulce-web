@@ -6,6 +6,7 @@ import type { AdminDashboardPayload } from '../../types';
 
 const STATUS_LABEL: Record<string, string> = {
   PENDIENTE: 'Pendiente',
+  CONTACTADO: 'Contactado',
   EN_REVISION: 'En revisión',
   COTIZADA: 'Cotizada',
   CONFIRMADA: 'Confirmada',
@@ -44,9 +45,9 @@ export function AdminDashboardPage() {
   }, [adminFetch]);
 
   const kpis = [
-    { label: 'Total de productos', value: data?.totalProducts ?? 0 },
-    { label: 'Total de categorías', value: data?.totalCategories ?? 0 },
-    { label: 'Cotizaciones recibidas', value: data?.totalQuotes ?? 0 },
+    { label: 'Productos publicados', value: data?.totalProducts ?? 0 },
+    { label: 'Categorías activas', value: data?.totalCategories ?? 0 },
+    { label: 'Promociones activas', value: data?.activePromotions ?? 0 },
     { label: 'Cotizaciones pendientes', value: data?.pendingQuotes ?? 0 },
     { label: 'Cotizaciones confirmadas', value: data?.confirmedQuotes ?? 0 },
   ];
@@ -65,7 +66,7 @@ export function AdminDashboardPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
           {kpis.map((k) => (
             <div key={k.label} className="bg-white p-5 rounded-xl border border-[#C59B5F]/25">
               <p className="text-xs text-[#6D5851]">{k.label}</p>
@@ -81,31 +82,37 @@ export function AdminDashboardPage() {
         <div className="flex flex-wrap gap-3">
           <Link
             href="/admin/productos"
-            className="btn-brand-sky px-5 py-2.5 rounded-lg text-xs uppercase tracking-wider font-semibold transition-all"
+            className="btn-brand-sky px-5 py-2.5 min-h-[44px] inline-flex items-center rounded-lg text-xs uppercase tracking-wider font-semibold transition-all"
           >
-            Nuevo Producto
+            Gestionar Productos
           </Link>
           <Link
             href="/admin/catalogos"
-            className="px-5 py-2.5 rounded-lg bg-[#F6F0EE] hover:bg-[#EFE6DC] text-xs uppercase tracking-wider font-semibold text-[#3D241C] transition-colors"
+            className="px-5 py-2.5 min-h-[44px] inline-flex items-center rounded-lg bg-[#F6F0EE] hover:bg-[#EFE6DC] text-xs uppercase tracking-wider font-semibold text-[#3D241C] transition-colors"
           >
             Gestionar Catálogos
           </Link>
           <Link
+            href="/admin/promociones"
+            className="btn-brand-rose px-5 py-2.5 min-h-[44px] inline-flex items-center rounded-lg border border-[#EC6BA9]/30 text-xs uppercase tracking-wider font-semibold transition-all"
+          >
+            Promociones
+          </Link>
+          <Link
             href="/admin/cotizaciones"
-            className="btn-brand-rose px-5 py-2.5 rounded-lg border border-[#EC6BA9]/30 text-xs uppercase tracking-wider font-semibold transition-all"
+            className="btn-brand-sky px-5 py-2.5 min-h-[44px] inline-flex items-center rounded-lg text-xs uppercase tracking-wider font-semibold transition-all"
           >
             Ver Cotizaciones
           </Link>
           <Link
             href="/admin/configuracion"
-            className="btn-brand-duo px-5 py-2.5 rounded-lg border border-[#C59B5F]/40 text-xs uppercase tracking-wider font-semibold transition-all"
+            className="btn-brand-duo px-5 py-2.5 min-h-[44px] inline-flex items-center rounded-lg border border-[#C59B5F]/40 text-xs uppercase tracking-wider font-semibold transition-all"
           >
-            Promoción, Mapa y Contenido Web
+            Mapa y Contenido Web
           </Link>
         </div>
 
-        <div className="bg-white rounded-xl border border-[#C59B5F]/25 p-6">
+        <div className="bg-white rounded-xl border border-[#C59B5F]/25 p-5 sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-serif text-2xl text-[#3D241C]">Últimas solicitudes recibidas</h2>
             <Link
@@ -151,7 +158,7 @@ export function AdminDashboardPage() {
                         {String(q.eventDate).slice(0, 10)}
                       </td>
                       <td className="py-3 pr-4 text-right tabular-nums text-[#3D241C]">
-                        {q.estimatedPortions}
+                        {q.estimatedPortions ?? '—'}
                       </td>
                       <td className="py-3 text-right text-xs font-semibold text-[#3D241C]">
                         {STATUS_LABEL[q.status] ?? q.status}

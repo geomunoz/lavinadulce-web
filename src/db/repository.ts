@@ -1,17 +1,20 @@
-import { and, asc, count, desc, eq, gte, ilike, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   categories,
   productImages,
   products,
+  promotions,
   quoteRequests,
   quoteStatusHistory,
   siteSettings,
+  uploadedMedia,
 } from './schema.ts';
 import { ensureInitialSeed } from './seed.ts';
 
 export type QuoteStatusValue =
   | 'PENDIENTE'
+  | 'CONTACTADO'
   | 'EN_REVISION'
   | 'COTIZADA'
   | 'CONFIRMADA'
@@ -30,8 +33,9 @@ function slugify(text: string): string {
 export async function getPublicHomeData() {
   try {
     await ensureInitialSeed();
+    const now = new Date();
 
-    const [settingsRows, activeCategories, publishedProducts] = await Promise.all([
+    const [settingsRows, activeCategories, publishedProducts, activePromotions] = await Promise.all([
       db.select().from(siteSettings).where(eq(siteSettings.id, 'main')).limit(1),
       db
         .select()
@@ -51,6 +55,17 @@ export async function getPublicHomeData() {
         .from(products)
         .where(eq(products.isPublished, true))
         .orderBy(desc(products.createdAt)),
+      db
+        .select()
+        .from(promotions)
+        .where(
+          and(
+            eq(promotions.isActive, true),
+            or(isNull(promotions.startsAt), lte(promotions.startsAt, now)),
+            or(isNull(promotions.endsAt), gte(promotions.endsAt, now))
+          )
+        )
+        .orderBy(asc(promotions.sortOrder), desc(promotions.createdAt)),
     ]);
 
     const allImages = await db
@@ -93,7 +108,7 @@ export async function getPublicHomeData() {
 
     const featuredProducts = publishedProducts
       .filter((p) => p.isFeatured && activeCategoryIds.has(p.categoryId))
-      .slice(0, 3)
+      .slice(0, 8)
       .map((p) => ({
         id: p.id,
         name: p.name,
@@ -119,6 +134,7 @@ export async function getPublicHomeData() {
       settings: normalizedSettings,
       categories: categoriesWithProducts,
       featuredProducts,
+      promotions: activePromotions,
     };
   } catch (error) {
     console.error('Database query failed in getPublicHomeData:', error);
@@ -132,8 +148,16 @@ export async function createPublicQuoteRequest(input: {
   email: string | null;
   celebrationType: string;
   eventDate: Date;
-  estimatedPortions: number;
-  cakeDescription: string;
+  estimatedPortions: number | null;
+  cakeSize: string | null;
+  cakeShape: string | null;
+  tiersCount: string | null;
+  batterFlavor: string | null;
+  fillingType: string | null;
+  needsDelivery: boolean;
+  deliveryAddress: string | null;
+  privacyAccepted: boolean;
+  cakeDescription: string | null;
   desiredTheme: string;
   referenceImageUrl: string | null;
 }) {
@@ -159,6 +183,14 @@ export async function createPublicQuoteRequest(input: {
           celebrationType: input.celebrationType,
           eventDate: input.eventDate,
           estimatedPortions: input.estimatedPortions,
+          cakeSize: input.cakeSize,
+          cakeShape: input.cakeShape,
+          tiersCount: input.tiersCount,
+          batterFlavor: input.batterFlavor,
+          fillingType: input.fillingType,
+          needsDelivery: input.needsDelivery,
+          deliveryAddress: input.deliveryAddress,
+          privacyAccepted: input.privacyAccepted,
           cakeDescription: input.cakeDescription,
           desiredTheme: input.desiredTheme,
           referenceImageUrl: input.referenceImageUrl,
@@ -195,10 +227,13 @@ export async function createPublicQuoteRequest(input: {
 export async function getAdminDashboardData() {
   try {
     await ensureInitialSeed();
+    const now = new Date();
 
     const [
       [{ totalProducts }],
       [{ totalCategories }],
+      [{ totalPromotions }],
+      [{ activePromotions }],
       [{ totalQuotes }],
       [{ pendingQuotes }],
       [{ confirmedQuotes }],
@@ -206,6 +241,17 @@ export async function getAdminDashboardData() {
     ] = await Promise.all([
       db.select({ totalProducts: count() }).from(products),
       db.select({ totalCategories: count() }).from(categories),
+      db.select({ totalPromotions: count() }).from(promotions),
+      db
+        .select({ activePromotions: count() })
+        .from(promotions)
+        .where(
+          and(
+            eq(promotions.isActive, true),
+            or(isNull(promotions.startsAt), lte(promotions.startsAt, now)),
+            or(isNull(promotions.endsAt), gte(promotions.endsAt, now))
+          )
+        ),
       db.select({ totalQuotes: count() }).from(quoteRequests),
       db
         .select({ pendingQuotes: count() })
@@ -234,6 +280,8 @@ export async function getAdminDashboardData() {
     return {
       totalProducts: Number(totalProducts),
       totalCategories: Number(totalCategories),
+      totalPromotions: Number(totalPromotions),
+      activePromotions: Number(activePromotions),
       totalQuotes: Number(totalQuotes),
       pendingQuotes: Number(pendingQuotes),
       confirmedQuotes: Number(confirmedQuotes),
@@ -662,7 +710,7 @@ export async function getSiteSettings() {
 }
 
 export async function updateSiteSettings(
-  payload: Record<string, string | number | boolean | string[] | null>
+  payload: Record<string, unknown>
 ) {
   try {
     await ensureInitialSeed();
@@ -687,5 +735,135 @@ export async function updateSiteSettings(
   } catch (error) {
     console.error('Database query failed in updateSiteSettings:', error);
     throw new Error('No se pudo guardar la configuración del sitio.', { cause: error });
+  }
+}
+
+export async function saveUploadedMedia(input: {
+  folder: string;
+  filename: string;
+  mimeType: string;
+  buffer: Buffer;
+}) {
+  try {
+    await db.insert(uploadedMedia).values({
+      folder: input.folder,
+      filename: input.filename,
+      mimeType: input.mimeType,
+      dataBase64: input.buffer.toString('base64'),
+      sizeBytes: input.buffer.length,
+    });
+    return `/api/media/${input.folder}/${input.filename}`;
+  } catch (error) {
+    console.error('Database query failed in saveUploadedMedia:', error);
+    throw new Error('No se pudo almacenar la imagen.', { cause: error });
+  }
+}
+
+export async function getUploadedMedia(folder: string, filename: string) {
+  try {
+    const [row] = await db
+      .select({
+        mimeType: uploadedMedia.mimeType,
+        dataBase64: uploadedMedia.dataBase64,
+        sizeBytes: uploadedMedia.sizeBytes,
+      })
+      .from(uploadedMedia)
+      .where(and(eq(uploadedMedia.folder, folder), eq(uploadedMedia.filename, filename)))
+      .limit(1);
+    return row ?? null;
+  } catch (error) {
+    console.error('Database query failed in getUploadedMedia:', error);
+    return null;
+  }
+}
+
+export async function listAdminPromotions() {
+  try {
+    await ensureInitialSeed();
+    return await db
+      .select()
+      .from(promotions)
+      .orderBy(asc(promotions.sortOrder), desc(promotions.createdAt));
+  } catch (error) {
+    console.error('Database query failed in listAdminPromotions:', error);
+    throw new Error('No se pudieron consultar las promociones.', { cause: error });
+  }
+}
+
+export async function createPromotion(data: {
+  kicker: string;
+  title: string;
+  subtitle: string;
+  highlight?: string | null;
+  imageUrl?: string | null;
+  ctaLabel: string;
+  secondaryCtaLabel?: string | null;
+  startsAt?: Date | null;
+  endsAt?: Date | null;
+  isActive: boolean;
+  sortOrder: number;
+}) {
+  try {
+    const [created] = await db
+      .insert(promotions)
+      .values({
+        kicker: data.kicker,
+        title: data.title,
+        subtitle: data.subtitle,
+        highlight: data.highlight ?? null,
+        imageUrl: data.imageUrl ?? null,
+        ctaLabel: data.ctaLabel,
+        secondaryCtaLabel: data.secondaryCtaLabel ?? null,
+        startsAt: data.startsAt ?? null,
+        endsAt: data.endsAt ?? null,
+        isActive: data.isActive,
+        sortOrder: data.sortOrder,
+      })
+      .returning();
+    return created;
+  } catch (error) {
+    console.error('Database query failed in createPromotion:', error);
+    throw new Error('No se pudo crear la promoción.', { cause: error });
+  }
+}
+
+export async function updatePromotion(
+  id: number,
+  data: Partial<{
+    kicker: string;
+    title: string;
+    subtitle: string;
+    highlight: string | null;
+    imageUrl: string | null;
+    ctaLabel: string;
+    secondaryCtaLabel: string | null;
+    startsAt: Date | null;
+    endsAt: Date | null;
+    isActive: boolean;
+    sortOrder: number;
+  }>
+) {
+  try {
+    const [updated] = await db
+      .update(promotions)
+      .set({
+        ...data,
+        updatedAt: new Date(),
+      })
+      .where(eq(promotions.id, id))
+      .returning();
+    return updated ?? null;
+  } catch (error) {
+    console.error('Database query failed in updatePromotion:', error);
+    throw new Error('No se pudo actualizar la promoción.', { cause: error });
+  }
+}
+
+export async function deletePromotion(id: number) {
+  try {
+    await db.delete(promotions).where(eq(promotions.id, id));
+  } catch (error) {
+    console.error('Database query failed in deletePromotion:', error);
+    throw new Error('No se pudo eliminar la promoción.', { cause: error });
   }
 }

@@ -5,9 +5,17 @@ import {
   Map as GoogleMap,
   Pin,
 } from '@vis.gl/react-google-maps';
-import { MapPin, Search, Sparkles } from 'lucide-react';
+import { CheckCircle2, MapPin, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { AdminShell } from '../../components/admin/AdminShell';
 import { useAuth } from '../../lib/auth-context';
+import { uploadAdminImage } from '../../lib/image-upload';
+import { Link } from '../../lib/router';
+import type {
+  FaqItem,
+  FlavorItem,
+  HowToOrderStep,
+  TestimonialItem,
+} from '../../types';
 
 const DEFAULT_MAP_CENTER = { lat: -3.99313, lng: -79.20422 };
 
@@ -94,13 +102,53 @@ function AdminLocationPicker({
   );
 }
 
+const DEFAULT_STEPS: HowToOrderStep[] = [
+  {
+    title: '1. Explora el catálogo',
+    description: 'Revisa nuestras categorías y amplía las fotografías de referencia que más te inspiren.',
+  },
+  {
+    title: '2. Envía tu solicitud',
+    description: 'Completa el formulario con tu fecha de evento, celebración, sabor, relleno y temática.',
+  },
+  {
+    title: '3. Coordinamos por WhatsApp',
+    description: 'Revisamos disponibilidad, detalles de diseño y confirmamos tu reserva personalizada.',
+  },
+  {
+    title: '4. Retiro en nuestro local',
+    description:
+      'Preparamos tu pastel artesanal para la fecha acordada con entrega directa en nuestro local en Loja.',
+  },
+];
+
+const ARRAY_SETTING_KEYS = new Set([
+  'promoActive',
+  'storyImages',
+  'howToOrderSteps',
+  'flavorsList',
+  'sizePriceRows',
+  'faqItems',
+  'testimonials',
+]);
+
 export function AdminSettingsPage() {
   const { adminFetch } = useAuth();
   const [form, setForm] = useState<Record<string, string>>({});
   const [promoActive, setPromoActive] = useState(true);
+  const [howToOrderSteps, setHowToOrderSteps] = useState<HowToOrderStep[]>(DEFAULT_STEPS);
+  const [flavorsList, setFlavorsList] = useState<FlavorItem[]>([]);
+  const [faqItems, setFaqItems] = useState<FaqItem[]>([]);
+  const [testimonials, setTestimonials] = useState<TestimonialItem[]>([
+    { author: '', occasion: '', quote: '' },
+    { author: '', occasion: '', quote: '' },
+    { author: '', occasion: '', quote: '' },
+  ]);
   const [mapsApiKey, setMapsApiKey] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [uploadedField, setUploadedField] = useState<string | null>(null);
   const [geocoding, setGeocoding] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,7 +160,7 @@ export function AdminSettingsPage() {
       .then((d) => {
         const clean: Record<string, string> = {};
         for (const [k, v] of Object.entries(d ?? {})) {
-          if (k === 'promoActive' || k === 'storyImages') continue;
+          if (ARRAY_SETTING_KEYS.has(k)) continue;
           if (k === 'mapsApiKey') {
             setMapsApiKey(v ? String(v) : '');
             continue;
@@ -120,6 +168,18 @@ export function AdminSettingsPage() {
           clean[k] = v !== null && v !== undefined ? String(v) : '';
         }
         setPromoActive(d?.promoActive !== false);
+        if (Array.isArray(d?.howToOrderSteps) && d.howToOrderSteps.length > 0) {
+          setHowToOrderSteps(
+            [0, 1, 2, 3].map((i) => d.howToOrderSteps[i] ?? DEFAULT_STEPS[i])
+          );
+        }
+        if (Array.isArray(d?.flavorsList)) setFlavorsList(d.flavorsList);
+        if (Array.isArray(d?.faqItems)) setFaqItems(d.faqItems);
+        if (Array.isArray(d?.testimonials)) {
+          setTestimonials(
+            [0, 1, 2].map((i) => d.testimonials[i] ?? { author: '', occasion: '', quote: '' })
+          );
+        }
         setForm(clean);
         setLoading(false);
       })
@@ -130,22 +190,35 @@ export function AdminSettingsPage() {
   }, [adminFetch]);
 
   async function uploadBrandImage(
-    field: 'logoUrl' | 'heroImageUrl' | 'promoImageUrl',
+    field: 'logoUrl' | 'heroImageUrl' | 'promoImageUrl' | 'aboutImageUrl',
     file?: File
   ) {
     if (!file) return;
     setError(null);
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('folder', 'brand');
-    const res = await adminFetch('/api/admin/upload', { method: 'POST', body: fd });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'No se pudo subir la imagen');
-      return;
-    }
-    if (data.url) {
-      setForm((prev) => ({ ...prev, [field]: data.url }));
+    setSaved(false);
+    setUploadedField(null);
+    setUploadingField(field);
+    try {
+      const url = await uploadAdminImage(adminFetch, file, 'brand', {
+        maxDimension: field === 'logoUrl' ? 900 : 1600,
+        preserveTransparency: field === 'logoUrl',
+      });
+      setForm((prev) => ({ ...prev, [field]: url }));
+      const saveRes = await adminFetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [field]: url }),
+      });
+      if (!saveRes.ok) {
+        setError('La imagen se subió al servidor, pero no se pudo vincular en la configuración.');
+        return;
+      }
+      setUploadedField(field);
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo subir la imagen');
+    } finally {
+      setUploadingField(null);
     }
   }
 
@@ -199,6 +272,11 @@ export function AdminSettingsPage() {
         body: JSON.stringify({
           ...form,
           promoActive,
+          minAdvanceDays: form.minAdvanceDays === '' ? 3 : Number(form.minAdvanceDays ?? 3),
+          howToOrderSteps,
+          flavorsList,
+          faqItems,
+          testimonials,
         }),
       });
       if (!res.ok) throw new Error('No se pudieron guardar los cambios');
@@ -335,9 +413,23 @@ export function AdminSettingsPage() {
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => uploadBrandImage('logoUrl', e.target.files?.[0])}
+                disabled={uploadingField !== null}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  uploadBrandImage('logoUrl', file);
+                }}
                 className="text-xs text-[#6D5851]"
               />
+              {uploadingField === 'logoUrl' && (
+                <p className="text-xs text-[#6D5851] mt-1">Optimizando y subiendo logotipo al servidor...</p>
+              )}
+              {uploadedField === 'logoUrl' && uploadingField === null && (
+                <p className="text-xs text-emerald-700 mt-1 inline-flex items-center gap-1 font-medium">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Subido y guardado automáticamente en la web
+                </p>
+              )}
               {form.logoUrl && (
                 <div className="mt-2 flex items-center gap-2">
                   <img
@@ -363,9 +455,23 @@ export function AdminSettingsPage() {
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => uploadBrandImage('heroImageUrl', e.target.files?.[0])}
+                disabled={uploadingField !== null}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  uploadBrandImage('heroImageUrl', file);
+                }}
                 className="text-xs text-[#6D5851]"
               />
+              {uploadingField === 'heroImageUrl' && (
+                <p className="text-xs text-[#6D5851] mt-1">Optimizando y subiendo portada al servidor...</p>
+              )}
+              {uploadedField === 'heroImageUrl' && uploadingField === null && (
+                <p className="text-xs text-emerald-700 mt-1 inline-flex items-center gap-1 font-medium">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Subida y guardada automáticamente en la portada
+                </p>
+              )}
               {form.heroImageUrl && (
                 <div className="mt-2 flex items-center gap-2">
                   <img
@@ -401,14 +507,22 @@ export function AdminSettingsPage() {
                   </p>
                 </div>
               </div>
-              <label className="inline-flex items-center gap-2.5 text-xs font-medium text-[#3D241C] bg-white/80 px-3.5 py-2 rounded-lg border border-[#C59B5F]/25 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={promoActive}
-                  onChange={(e) => setPromoActive(e.target.checked)}
-                />
-                <span>Mostrar en la portada</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Link
+                  href="/admin/promociones"
+                  className="btn-brand-sky px-3.5 py-2 rounded-lg text-xs font-semibold uppercase tracking-wider whitespace-nowrap"
+                >
+                  Gestionar promociones y fechas
+                </Link>
+                <label className="inline-flex items-center gap-2.5 text-xs font-medium text-[#3D241C] bg-white/80 px-3.5 py-2 rounded-lg border border-[#C59B5F]/25 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={promoActive}
+                    onChange={(e) => setPromoActive(e.target.checked)}
+                  />
+                  <span>Mostrar en la portada</span>
+                </label>
+              </div>
             </div>
 
             <div className="grid md:grid-cols-12 gap-5 items-start">
@@ -419,9 +533,23 @@ export function AdminSettingsPage() {
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => uploadBrandImage('promoImageUrl', e.target.files?.[0])}
+                  disabled={uploadingField !== null}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    uploadBrandImage('promoImageUrl', file);
+                  }}
                   className="text-xs text-[#6D5851] w-full"
                 />
+                {uploadingField === 'promoImageUrl' && (
+                  <p className="text-xs text-[#6D5851]">Optimizando y guardando promoción...</p>
+                )}
+                {uploadedField === 'promoImageUrl' && uploadingField === null && (
+                  <p className="text-xs text-emerald-700 inline-flex items-center gap-1 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Subida y guardada automáticamente en la promoción
+                  </p>
+                )}
                 {form.promoImageUrl ? (
                   <div className="space-y-2">
                     <img
@@ -608,8 +736,34 @@ export function AdminSettingsPage() {
             />
           </div>
 
-          {/* Textos editoriales */}
+          {/* Textos editoriales y parámetros del formulario */}
           <div className="space-y-4 pt-4 border-t border-[#C59B5F]/20">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1">
+                  Días mínimos de anticipación (bloqueo en calendario)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  {...bind('minAdvanceDays')}
+                  placeholder="3"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#C59B5F]/35 bg-white text-sm text-[#3D241C] tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1">
+                  Dominio canónico SEO (opcional, ej: https://tudominio.com)
+                </label>
+                <input
+                  {...bind('canonicalUrl')}
+                  placeholder="https://lavinadulce.com"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#C59B5F]/35 bg-white text-sm text-[#3D241C]"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1">
                 Titular Hero
@@ -631,6 +785,313 @@ export function AdminSettingsPage() {
             </div>
           </div>
 
+          {/* Quiénes somos */}
+          <div className="p-5 md:p-6 rounded-2xl bg-white border border-[#C59B5F]/25 space-y-4">
+            <h2 className="font-serif text-2xl text-[#3D241C]">Sección «Quiénes somos»</h2>
+            <div className="grid md:grid-cols-12 gap-5 items-start">
+              <div className="md:col-span-4 space-y-2">
+                <label className="block text-xs uppercase tracking-wider text-[#6D5851]">
+                  Fotografía del equipo o taller
+                </label>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={uploadingField !== null}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    uploadBrandImage('aboutImageUrl', file);
+                  }}
+                  className="text-xs text-[#6D5851] w-full"
+                />
+                {uploadingField === 'aboutImageUrl' && (
+                  <p className="text-xs text-[#6D5851]">Optimizando y guardando fotografía...</p>
+                )}
+                {uploadedField === 'aboutImageUrl' && uploadingField === null && (
+                  <p className="text-xs text-emerald-700 inline-flex items-center gap-1 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Subida y guardada automáticamente
+                  </p>
+                )}
+                {form.aboutImageUrl && (
+                  <div className="space-y-2">
+                    <img
+                      src={form.aboutImageUrl}
+                      alt="Quiénes somos"
+                      className="w-full h-36 rounded-xl object-cover border border-[#C59B5F]/25"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, aboutImageUrl: '' }))}
+                      className="text-xs underline text-[#6D5851] cursor-pointer"
+                    >
+                      Quitar fotografía
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="md:col-span-8 space-y-3">
+                <div>
+                  <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1">
+                    Título de la sección
+                  </label>
+                  <input
+                    {...bind('aboutTitle')}
+                    placeholder="Quiénes somos"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#C59B5F]/35 bg-white text-sm text-[#3D241C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1">
+                    Texto de presentación
+                  </label>
+                  <textarea
+                    {...bind('aboutBody')}
+                    rows={4}
+                    placeholder="Pega aquí la reseña o historia real de la pastelería..."
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#C59B5F]/35 bg-white text-sm text-[#3D241C]"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Cómo pedir tu pastel (4 pasos) */}
+          <div className="p-5 md:p-6 rounded-2xl bg-white border border-[#C59B5F]/25 space-y-4">
+            <h2 className="font-serif text-2xl text-[#3D241C]">Cómo pedir tu pastel (4 pasos)</h2>
+            <div className="grid sm:grid-cols-2 gap-4">
+              {howToOrderSteps.map((step, idx) => (
+                <div
+                  key={idx}
+                  className="p-3.5 rounded-xl bg-[#FDFBFA] border border-[#C59B5F]/20 space-y-2"
+                >
+                  <input
+                    value={step.title}
+                    onChange={(e) => {
+                      const next = [...howToOrderSteps];
+                      next[idx] = { ...next[idx], title: e.target.value };
+                      setHowToOrderSteps(next);
+                    }}
+                    placeholder={`Título paso ${idx + 1}`}
+                    className="w-full px-3 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-sm font-medium text-[#3D241C]"
+                  />
+                  <textarea
+                    value={step.description}
+                    onChange={(e) => {
+                      const next = [...howToOrderSteps];
+                      next[idx] = { ...next[idx], description: e.target.value };
+                      setHowToOrderSteps(next);
+                    }}
+                    rows={2}
+                    placeholder={`Descripción paso ${idx + 1}`}
+                    className="w-full px-3 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-xs text-[#3D241C]"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Sabores y rellenos */}
+          <div className="p-5 md:p-6 rounded-2xl bg-white border border-[#C59B5F]/25 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-2xl text-[#3D241C]">Sabores y rellenos</h2>
+                <p className="text-xs text-[#6D5851]">
+                  Esta lista se muestra en tarjetas públicas y llena las opciones del formulario de
+                  cotización.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFlavorsList((prev) => [
+                    ...prev,
+                    { type: 'masa', name: '', description: '' },
+                  ])
+                }
+                className="btn-brand-sky px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Agregar sabor o relleno
+              </button>
+            </div>
+            {flavorsList.length === 0 ? (
+              <p className="text-xs text-[#6D5851]">
+                Aún no has cargado tu lista oficial de sabores y rellenos.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {flavorsList.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="grid sm:grid-cols-12 gap-2.5 items-start p-3 rounded-xl bg-[#FDFBFA] border border-[#C59B5F]/20"
+                  >
+                    <select
+                      value={item.type}
+                      onChange={(e) => {
+                        const next = [...flavorsList];
+                        next[idx] = {
+                          ...next[idx],
+                          type: e.target.value === 'relleno' ? 'relleno' : 'masa',
+                        };
+                        setFlavorsList(next);
+                      }}
+                      className="sm:col-span-2 px-2.5 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-xs text-[#3D241C]"
+                    >
+                      <option value="masa">Masa / Sabor</option>
+                      <option value="relleno">Relleno</option>
+                    </select>
+                    <input
+                      value={item.name}
+                      onChange={(e) => {
+                        const next = [...flavorsList];
+                        next[idx] = { ...next[idx], name: e.target.value };
+                        setFlavorsList(next);
+                      }}
+                      placeholder="Nombre (ej. Torta mojada de chocolate)"
+                      className="sm:col-span-4 px-3 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-xs text-[#3D241C]"
+                    />
+                    <input
+                      value={item.description}
+                      onChange={(e) => {
+                        const next = [...flavorsList];
+                        next[idx] = { ...next[idx], description: e.target.value };
+                        setFlavorsList(next);
+                      }}
+                      placeholder="Descripción opcional"
+                      className="sm:col-span-5 px-3 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-xs text-[#3D241C]"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Eliminar sabor"
+                      onClick={() =>
+                        setFlavorsList((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="sm:col-span-1 p-2 rounded-lg text-rose-700 hover:bg-rose-50 cursor-pointer flex justify-center"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Preguntas frecuentes */}
+          <div className="p-5 md:p-6 rounded-2xl bg-white border border-[#C59B5F]/25 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-2xl text-[#3D241C]">Preguntas frecuentes</h2>
+                <p className="text-xs text-[#6D5851]">
+                  Si agregas preguntas aquí reemplazarán las predeterminadas.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFaqItems((prev) => [...prev, { question: '', answer: '' }])
+                }
+                className="btn-brand-sky px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Agregar pregunta
+              </button>
+            </div>
+            {faqItems.map((faq, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 rounded-xl bg-[#FDFBFA] border border-[#C59B5F]/20 space-y-2"
+              >
+                <div className="flex gap-2">
+                  <input
+                    value={faq.question}
+                    onChange={(e) => {
+                      const next = [...faqItems];
+                      next[idx] = { ...next[idx], question: e.target.value };
+                      setFaqItems(next);
+                    }}
+                    placeholder="Pregunta"
+                    className="flex-1 px-3 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-xs font-medium text-[#3D241C]"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Eliminar pregunta"
+                    onClick={() => setFaqItems((prev) => prev.filter((_, i) => i !== idx))}
+                    className="p-2 rounded-lg text-rose-700 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+                <textarea
+                  value={faq.answer}
+                  onChange={(e) => {
+                    const next = [...faqItems];
+                    next[idx] = { ...next[idx], answer: e.target.value };
+                    setFaqItems(next);
+                  }}
+                  rows={2}
+                  placeholder="Respuesta"
+                  className="w-full px-3 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-xs text-[#3D241C]"
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* 3 Testimonios editables */}
+          <div className="p-5 md:p-6 rounded-2xl bg-white border border-[#C59B5F]/25 space-y-4">
+            <div>
+              <h2 className="font-serif text-2xl text-[#3D241C]">
+                Lo que dicen nuestros clientes (3 tarjetas)
+              </h2>
+              <p className="text-xs text-[#6D5851]">
+                Ingresa las reseñas reales enviadas por tus clientes.
+              </p>
+            </div>
+            <div className="grid md:grid-cols-3 gap-4">
+              {testimonials.map((t, idx) => (
+                <div
+                  key={idx}
+                  className="p-3.5 rounded-xl bg-[#FDFBFA] border border-[#C59B5F]/20 space-y-2"
+                >
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#845D24]">
+                    Testimonio {idx + 1}
+                  </p>
+                  <input
+                    value={t.author}
+                    onChange={(e) => {
+                      const next = [...testimonials];
+                      next[idx] = { ...next[idx], author: e.target.value };
+                      setTestimonials(next);
+                    }}
+                    placeholder="Nombre del cliente"
+                    className="w-full px-3 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-xs text-[#3D241C]"
+                  />
+                  <input
+                    value={t.occasion}
+                    onChange={(e) => {
+                      const next = [...testimonials];
+                      next[idx] = { ...next[idx], occasion: e.target.value };
+                      setTestimonials(next);
+                    }}
+                    placeholder="Ocasión / evento (ej. Cumpleaños)"
+                    className="w-full px-3 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-xs text-[#3D241C]"
+                  />
+                  <textarea
+                    value={t.quote}
+                    onChange={(e) => {
+                      const next = [...testimonials];
+                      next[idx] = { ...next[idx], quote: e.target.value };
+                      setTestimonials(next);
+                    }}
+                    rows={3}
+                    placeholder="Reseña del cliente..."
+                    className="w-full px-3 py-2 rounded-lg border border-[#C59B5F]/35 bg-white text-xs text-[#3D241C]"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="pt-4 border-t border-[#C59B5F]/20">
             <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1">
               Correo Google autorizado para administración única
@@ -644,10 +1105,14 @@ export function AdminSettingsPage() {
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || uploadingField !== null}
             className="btn-brand-sky px-8 py-3.5 rounded-lg text-xs uppercase tracking-[0.18em] font-semibold transition-all cursor-pointer disabled:opacity-60"
           >
-            {saving ? 'Publicando...' : 'Guardar y publicar cambios'}
+            {uploadingField !== null
+              ? 'Subiendo imagen...'
+              : saving
+              ? 'Publicando...'
+              : 'Guardar y publicar cambios'}
           </button>
         </form>
       )}

@@ -6,12 +6,70 @@ import type { AdminQuoteItem, QuoteStatus } from '../../types';
 
 const STATUSES: Array<{ value: QuoteStatus; label: string }> = [
   { value: 'PENDIENTE', label: 'Pendiente' },
+  { value: 'CONTACTADO', label: 'Contactado' },
   { value: 'EN_REVISION', label: 'En revisión' },
   { value: 'COTIZADA', label: 'Cotizada' },
   { value: 'CONFIRMADA', label: 'Confirmada' },
   { value: 'FINALIZADA', label: 'Finalizada' },
   { value: 'CANCELADA', label: 'Cancelada' },
 ];
+
+function AuthorizedQuoteImage({
+  src,
+  adminFetch,
+}: {
+  src: string;
+  adminFetch: (input: string, init?: RequestInit) => Promise<Response>;
+}) {
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let createdUrl: string | null = null;
+    setObjectUrl(null);
+    setFailed(false);
+
+    adminFetch(src)
+      .then(async (res) => {
+        if (!res.ok) throw new Error('No autorizada');
+        return res.blob();
+      })
+      .then((blob) => {
+        if (!active) return;
+        createdUrl = URL.createObjectURL(blob);
+        setObjectUrl(createdUrl);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [src, adminFetch]);
+
+  if (failed) {
+    return (
+      <p className="mt-2 text-xs text-rose-700">
+        No se pudo cargar la fotografía de referencia privada.
+      </p>
+    );
+  }
+
+  if (!objectUrl) {
+    return <div className="mt-3 h-36 w-48 rounded-lg bg-[#F6F0EE] animate-pulse" />;
+  }
+
+  return (
+    <img
+      src={objectUrl}
+      alt="Referencia del cliente"
+      className="mt-3 max-h-56 rounded-lg object-contain border border-[#C59B5F]/20"
+    />
+  );
+}
 
 export function AdminQuotesPage() {
   const { adminFetch } = useAuth();
@@ -77,7 +135,7 @@ export function AdminQuotesPage() {
         <div>
           <h1 className="font-serif text-3xl text-[#3D241C]">Bandeja de Cotizaciones</h1>
           <p className="text-sm text-[#6D5851] mt-1">
-            Administra solicitudes recibidas, valor interno privado y seguimiento por WhatsApp.
+            Consulta los detalles personalizados de cada solicitud, actualiza su estado de seguimiento y responde por WhatsApp.
           </p>
         </div>
 
@@ -141,7 +199,7 @@ export function AdminQuotesPage() {
           <button
             type="button"
             onClick={load}
-            className="btn-brand-sky px-5 py-2.5 rounded-lg text-xs uppercase tracking-wider font-semibold cursor-pointer"
+            className="btn-brand-sky px-5 py-2.5 min-h-[40px] rounded-lg text-xs uppercase tracking-wider font-semibold cursor-pointer"
           >
             Filtrar
           </button>
@@ -175,7 +233,8 @@ export function AdminQuotesPage() {
                   </div>
                   <p className="font-serif text-xl mt-1 text-[#3D241C]">{item.clientName}</p>
                   <p className="text-xs text-[#6D5851] tabular-nums mt-0.5">
-                    {item.celebrationType} · {item.estimatedPortions} porciones ·{' '}
+                    {item.celebrationType}
+                    {item.estimatedPortions ? ` · ${item.estimatedPortions} porciones` : ''} ·{' '}
                     {String(item.eventDate).slice(0, 10)}
                   </p>
                 </button>
@@ -184,10 +243,10 @@ export function AdminQuotesPage() {
 
             <div className="lg:col-span-7">
               {selected ? (
-                <div className="bg-white p-6 rounded-xl border border-[#C59B5F]/25 space-y-5">
+                <div className="bg-white p-5 sm:p-6 rounded-xl border border-[#C59B5F]/25 space-y-5">
                   <div className="flex flex-wrap justify-between items-start gap-4">
                     <div>
-                      <p className="text-xs font-mono tabular-nums text-[#C59B5F]">
+                      <p className="text-xs font-mono tabular-nums text-[#845D24]">
                         {selected.referenceCode}
                       </p>
                       <h2 className="font-serif text-2xl text-[#3D241C]">{selected.clientName}</h2>
@@ -200,13 +259,13 @@ export function AdminQuotesPage() {
                         href={`https://wa.me/${sanitizePhoneForWa(
                           selected.whatsapp
                         )}?text=${encodeURIComponent(
-                          `Hola ${selected.clientName}, te escribimos de LA VIÑA DULCE sobre tu cotización ${selected.referenceCode}.`
+                          `Hola ${selected.clientName}, te escribimos de PASTELERÍA LA VIÑA DULCE respecto a tu solicitud ${selected.referenceCode} (${selected.desiredTheme}).`
                         )}`}
                         target="_blank"
-                        rel="noreferrer"
-                        className="px-4 py-2 rounded-lg bg-[#25D366] text-white text-xs uppercase tracking-wider font-semibold"
+                        rel="noopener noreferrer"
+                        className="px-4 py-2.5 min-h-[44px] inline-flex items-center rounded-lg bg-[#25D366] text-white text-xs uppercase tracking-wider font-semibold"
                       >
-                        Responder WhatsApp
+                        Enviar a WhatsApp
                       </a>
                     )}
                   </div>
@@ -225,23 +284,56 @@ export function AdminQuotesPage() {
                       <strong>Fecha evento:</strong> {String(selected.eventDate).slice(0, 10)}
                     </p>
                     <p className="tabular-nums">
-                      <strong>Porciones:</strong> {selected.estimatedPortions}
+                      <strong>Porciones:</strong>{' '}
+                      {selected.estimatedPortions ?? 'No especificado'}
                     </p>
                     <p>
-                      <strong>Temática:</strong> {selected.desiredTheme}
+                      <strong>Temática / Producto:</strong> {selected.desiredTheme}
                     </p>
+                    {selected.cakeSize && (
+                      <p>
+                        <strong>Tamaño / Diámetro:</strong> {selected.cakeSize}
+                      </p>
+                    )}
+                    {selected.cakeShape && (
+                      <p>
+                        <strong>Forma:</strong> {selected.cakeShape}
+                      </p>
+                    )}
+                    {selected.tiersCount && (
+                      <p>
+                        <strong>Número de pisos:</strong> {selected.tiersCount}
+                      </p>
+                    )}
+                    {selected.batterFlavor && (
+                      <p>
+                        <strong>Masa / Sabor:</strong> {selected.batterFlavor}
+                      </p>
+                    )}
+                    {selected.fillingType && (
+                      <p>
+                        <strong>Tipo de relleno:</strong> {selected.fillingType}
+                      </p>
+                    )}
                     <p>
-                      <strong>Descripción:</strong> {selected.cakeDescription}
+                      <strong>Entrega:</strong>{' '}
+                      {selected.needsDelivery
+                        ? `Entrega a domicilio${selected.deliveryAddress ? ` — ${selected.deliveryAddress}` : ''}`
+                        : 'Retiro en local'}
                     </p>
+                    {selected.cakeDescription && (
+                      <p>
+                        <strong>Descripción:</strong> {selected.cakeDescription}
+                      </p>
+                    )}
                     <p className="text-xs text-[#6D5851] tabular-nums pt-1">
                       Recibida: {new Date(selected.createdAt).toLocaleString()}
+                      {selected.privacyAccepted ? ' · Privacidad aceptada' : ''}
                     </p>
                     {selected.referenceImageUrl && (
-                      <img
+                      <AuthorizedQuoteImage
                         src={selected.referenceImageUrl}
-                        alt="Referencia del cliente"
-                        referrerPolicy="no-referrer"
-                        className="mt-3 max-h-56 rounded-lg object-contain border border-[#C59B5F]/20"
+                        adminFetch={adminFetch}
                       />
                     )}
                   </div>
@@ -249,7 +341,7 @@ export function AdminQuotesPage() {
                   <div className="space-y-4">
                     <div>
                       <label className="block text-xs uppercase tracking-wider text-[#6D5851] mb-1">
-                        Estado de solicitud
+                        Estado de seguimiento
                       </label>
                       <select
                         value={selected.status}
@@ -279,7 +371,7 @@ export function AdminQuotesPage() {
                           updateQuote(selected.id, { internalAmount: e.target.value })
                         }
                         className="w-full px-3.5 py-2.5 rounded-lg border border-[#C59B5F]/35 text-sm tabular-nums text-[#3D241C]"
-                        placeholder="Ej: 250000"
+                        placeholder="Ej: 45.00"
                       />
                     </div>
 

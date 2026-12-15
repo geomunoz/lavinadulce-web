@@ -1,3 +1,31 @@
+export interface HowToOrderStep {
+  title: string;
+  description: string;
+}
+
+export interface FlavorItem {
+  type: 'masa' | 'relleno';
+  name: string;
+  description: string;
+}
+
+export interface SizePriceRow {
+  size: string;
+  portions: string;
+  priceFrom: string;
+}
+
+export interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface TestimonialItem {
+  author: string;
+  occasion: string;
+  quote: string;
+}
+
 export interface SiteSettings {
   id: string;
   businessName: string;
@@ -30,6 +58,16 @@ export interface SiteSettings {
   mapAddress: string | null;
   mapLat: number | null;
   mapLng: number | null;
+  minAdvanceDays: number;
+  canonicalUrl: string | null;
+  aboutTitle: string;
+  aboutBody: string | null;
+  aboutImageUrl: string | null;
+  howToOrderSteps: HowToOrderStep[];
+  flavorsList: FlavorItem[];
+  sizePriceRows: SizePriceRow[];
+  faqItems: FaqItem[];
+  testimonials: TestimonialItem[];
   authorizedAdminEmail?: string | null;
 }
 
@@ -65,15 +103,34 @@ export interface PublicCategory {
   products: PublicProduct[];
 }
 
+export interface PromotionItem {
+  id: number;
+  kicker: string;
+  title: string;
+  subtitle: string;
+  highlight: string | null;
+  imageUrl: string | null;
+  ctaLabel: string;
+  secondaryCtaLabel: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface PublicHomePayload {
   settings: SiteSettings | null;
   categories: PublicCategory[];
   featuredProducts: FeaturedProduct[];
+  promotions: PromotionItem[];
   mapsApiKey?: string;
 }
 
 export type QuoteStatus =
   | 'PENDIENTE'
+  | 'CONTACTADO'
   | 'EN_REVISION'
   | 'COTIZADA'
   | 'CONFIRMADA'
@@ -97,8 +154,16 @@ export interface AdminQuoteItem {
   email: string | null;
   celebrationType: string;
   eventDate: string;
-  estimatedPortions: number;
-  cakeDescription: string;
+  estimatedPortions: number | null;
+  cakeSize: string | null;
+  cakeShape: string | null;
+  tiersCount: string | null;
+  batterFlavor: string | null;
+  fillingType: string | null;
+  needsDelivery: boolean;
+  deliveryAddress: string | null;
+  privacyAccepted: boolean;
+  cakeDescription: string | null;
   desiredTheme: string;
   referenceImageUrl: string | null;
   status: QuoteStatus;
@@ -135,6 +200,8 @@ export interface AdminProductItem {
 export interface AdminDashboardPayload {
   totalProducts: number;
   totalCategories: number;
+  totalPromotions: number;
+  activePromotions: number;
   totalQuotes: number;
   pendingQuotes: number;
   confirmedQuotes: number;
@@ -144,7 +211,7 @@ export interface AdminDashboardPayload {
     clientName: string;
     celebrationType: string;
     eventDate: string;
-    estimatedPortions: number;
+    estimatedPortions: number | null;
     status: QuoteStatus;
     createdAt: string;
   }>;

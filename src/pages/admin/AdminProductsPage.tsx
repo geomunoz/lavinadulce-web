@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { AdminShell } from '../../components/admin/AdminShell';
 import { SafeImage } from '../../components/public/SafeImage';
 import { useAuth } from '../../lib/auth-context';
+import { uploadAdminImage } from '../../lib/image-upload';
 import type { AdminCategoryItem, AdminProductItem } from '../../types';
 
 export function AdminProductsPage() {
@@ -12,6 +14,7 @@ export function AdminProductsPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState('');
@@ -50,22 +53,49 @@ export function AdminProductsPage() {
     if (!files || files.length === 0) return;
     setUploading(true);
     setError(null);
+    setUploadNotice(null);
     const uploaded: string[] = [];
     try {
       for (const file of Array.from(files)) {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('folder', 'products');
-        const res = await adminFetch('/api/admin/upload', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Error subiendo fotografía');
-        if (data.url) uploaded.push(data.url);
+        const url = await uploadAdminImage(adminFetch, file, 'products');
+        uploaded.push(url);
       }
-      setImageUrls((prev) => [...prev, ...uploaded]);
+      const nextUrls = [...imageUrls, ...uploaded];
+      setImageUrls(nextUrls);
+
+      if (editingId !== null) {
+        const res = await adminFetch(`/api/admin/products/${editingId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageUrls: nextUrls }),
+        });
+        if (!res.ok) throw new Error('Las fotos subieron, pero no se pudieron guardar en el producto.');
+        await load();
+        setUploadNotice('Fotografías optimizadas, subidas y publicadas automáticamente.');
+      } else {
+        setUploadNotice('Fotografías subidas al servidor. Pulsa «Guardar producto» para publicar.');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error subiendo imagen');
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function removeImageAt(index: number) {
+    const nextUrls = imageUrls.filter((_, i) => i !== index);
+    setImageUrls(nextUrls);
+    if (editingId !== null) {
+      setError(null);
+      const res = await adminFetch(`/api/admin/products/${editingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageUrls: nextUrls }),
+      });
+      if (res.ok) {
+        await load();
+        setUploadNotice('Galería del producto actualizada en el servidor.');
+      }
     }
   }
 
@@ -76,6 +106,7 @@ export function AdminProductsPage() {
     setIsPublished(true);
     setIsFeatured(false);
     setImageUrls([]);
+    setUploadNotice(null);
   }
 
   async function saveProduct(e: React.FormEvent) {
@@ -230,11 +261,26 @@ export function AdminProductsPage() {
             <input
               type="file"
               multiple
+              disabled={uploading}
               accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => handleFileUpload(e.target.files)}
+              onChange={(e) => {
+                const selected = e.target.files;
+                handleFileUpload(selected);
+                e.target.value = '';
+              }}
               className="text-sm text-[#6D5851]"
             />
-            {uploading && <p className="text-xs text-[#6D5851] mt-1.5">Subiendo imágenes...</p>}
+            {uploading && (
+              <p className="text-xs text-[#6D5851] mt-1.5">
+                Optimizando y subiendo imágenes al servidor...
+              </p>
+            )}
+            {uploadNotice && !uploading && (
+              <p className="text-xs text-emerald-700 mt-1.5 inline-flex items-center gap-1 font-medium">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {uploadNotice}
+              </p>
+            )}
             {imageUrls.length > 0 && (
               <div className="flex flex-wrap gap-3 mt-3">
                 {imageUrls.map((url, idx) => (
@@ -250,7 +296,7 @@ export function AdminProductsPage() {
                     />
                     <button
                       type="button"
-                      onClick={() => setImageUrls(imageUrls.filter((_, i) => i !== idx))}
+                      onClick={() => removeImageAt(idx)}
                       className="absolute top-1 right-1 bg-black/75 text-white text-xs px-1.5 py-0.5 rounded cursor-pointer"
                       aria-label="Quitar imagen"
                     >
